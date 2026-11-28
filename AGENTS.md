@@ -621,7 +621,9 @@ no typed-name setting. A store announcement waits up to `OWNER_WAIT_S` for the n
 
 The project's domain is `maple.observer` (a Cloudflare zone on the same account): the bare and `www` names redirect
 to the site with the same path (`relay/site`: a redirect, never a copy on a second origin), `push.` is the phone
-relay and `prices.` the price relay, all under one firewall rate limit (`relay/push/README.md`, "Rate limits").
+relay, `prices.` the price relay and `listings.` the shared listings relay (`relay/listings`: only what MapleLens players
+read off their own shop windows, never MesoWatch's data; D1, 30 days, no names or addresses kept), all under one
+firewall rate limit (`relay/push/README.md`, "Rate limits").
 
 `maplelens.github.io` is one origin for the website, the web app and the phone app, and its localStorage holds the
 player's Discord webhook, Telegram bot token and phone pairing key. So no page of the site runs a script from another server: Tesseract,

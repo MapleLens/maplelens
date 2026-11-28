@@ -1,0 +1,35 @@
+# The shared listings relay (src/index.js). Deploy: npx wrangler deploy (from this folder). First deploy: README.md.
+name = "maplelens-listings"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+# On the project's domain, so the zone's firewall rule (README.md, "Rate limits") sees every request.
+routes = [{ pattern = "listings.maple.observer", custom_domain = true }]
+preview_urls = false
+
+[vars]
+# The only site whose pages may call the relay (CORS); the Windows app sends no Origin.
+ALLOWED_ORIGINS = "https://maplelens.github.io"
+
+# A new snapshot of the prices every 10 minutes, and the clean-up (30-day retention).
+[triggers]
+crons = ["*/10 * * * *"]
+
+# `npx wrangler d1 create maplelens-listings` prints the id to put here (README.md, "Deploy").
+[[d1_databases]]
+binding = "DB"
+database_name = "maplelens-listings"
+database_id = "REPLACE-WITH-THE-ID-WRANGLER-PRINTS"
+migrations_dir = "migrations"
+
+# Workers rate limiting (per Cloudflare location, 60 s windows), per address, checked before anything is read.
+# A client posts once a minute; the page and the app read the prices every 10 minutes or so.
+[[ratelimits]]
+name = "POST_LIMIT"
+namespace_id = "7311"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "7312"
+simple = { limit = 60, period = 60 }

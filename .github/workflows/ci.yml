@@ -168,7 +168,7 @@ jobs:
           retention-days: 14
 
   relay:
-    name: Push relay and vendored scripts
+    name: Relays and vendored scripts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,6 +178,9 @@ jobs:
       # The relay's routes, crypto and abuse cases (relay/push/test), against in-memory Durable Objects.
       - run: npm test
         working-directory: relay/push
+      # The listings relay's validation, dedupe and figures (relay/listings/test), on Node's SQLite with its migrations.
+      - run: npm test
+        working-directory: relay/listings
       # The self-hosted Tesseract, jsQR and pwa-install are byte for byte the pinned packages on npm (downloaded again
       # and compared: a change to a vendored file and its SHA256SUMS together fails here).
       - run: node scripts/vendor.mjs --verify
