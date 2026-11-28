@@ -216,10 +216,11 @@ mod tests {
         let note = Notification::PriceAlert(shared);
         assert!(NotifySettings::default().allows(&note), "a starred item is the asking");
         let discord = discord::Discord::new("https://discord.com/api/webhooks/1/abc").unwrap();
-        let body: serde_json::Value = serde_json::from_str(&discord.requests(&[note.clone()], 0.0)[0].body).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(&discord.requests(std::slice::from_ref(&note), 0.0)[0].body).unwrap();
         assert_eq!(body["embeds"][0]["title"], "Ilbi Throwing-Stars at 2,400,000");
         let telegram = telegram::Telegram::new("123456789:AAFakeTokenForTests_abcdefghijklmnop-Q", 7).unwrap();
-        assert!(telegram.requests(&[note.clone()], 0.0)[0].url.ends_with("/sendPhoto"));
+        assert!(telegram.requests(std::slice::from_ref(&note), 0.0)[0].url.ends_with("/sendPhoto"));
         let phone = phone::Phone::new("AbCdEfGhIjKlMnOp.qRsTuVwXyZ0123456789-_ab").unwrap();
         let body: serde_json::Value = serde_json::from_str(&phone.requests(&[note], 0.0)[0].body).unwrap();
         assert_eq!(

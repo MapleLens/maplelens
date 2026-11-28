@@ -57,7 +57,7 @@ impl MarketUi {
 
     /// The player changed the settings: the shop and relay threads read them from here.
     pub(super) fn configure(&self, settings: &maplelens_core::market::listings::settings::MarketSettings) {
-        *self.settings.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = settings.clone();
+        *self.settings.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = *settings;
     }
 
     fn hide(&mut self) {
@@ -106,7 +106,7 @@ impl App {
                 MarketUpdate::Deal(deal) => market.deals.push_back(deal),
             }
         }
-        let settings = self.settings.market.clone();
+        let settings = self.settings.market;
         let Some((hwnd, rows)) = market.page.clone().filter(|_| self.settings.overlay_enabled) else {
             market.badges.hide();
             market.drawn = None;

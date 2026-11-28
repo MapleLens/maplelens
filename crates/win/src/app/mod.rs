@@ -204,7 +204,7 @@ impl App {
         let (shop_notifier, shop_catalog) = (notifier.clone(), catalog.clone());
         let (shop_tx, shop_events) = mpsc::channel();
         let (market_tx, market_events) = mpsc::channel();
-        let market_settings = Arc::new(Mutex::new(settings.market.clone()));
+        let market_settings = Arc::new(Mutex::new(settings.market));
         let market_watch = crate::market::MarketWatch::new(
             catalog.clone(),
             market_settings.clone(),

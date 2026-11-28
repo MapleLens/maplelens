@@ -54,6 +54,7 @@ h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0}
       <h2>What is kept on your computer</h2>
       <ul>
         <li>Your settings, including a Discord webhook, a Telegram bot token and a phone pairing key if you add them.</li>
+        <li>The good deals seen in other players' shops (<code>deals.json</code>: item, price, profit, the shop's title, when) and your price alerts (<code>alerts.json</code>), Windows app.</li>
         <li>A cache of item prices, map data and pictures, and a log of your store (sales, chat, visitors).</li>
         <li>The Windows app writes a log file next to itself; the web app keeps the same things in your browser's local storage.</li>
       </ul>
@@ -66,6 +67,8 @@ h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0}
         <li><b>Item and map data</b>: maps, monsters, NPCs, item pictures and the game's cursor are fetched from <a href="https://maplestory.io">maplestory.io</a> by item id (or name) and map id.</li>
         <li><b>Map drops</b> (Windows app): what the monsters of the map you play drop is fetched from <a href="https://meowdb.com/msclassic/monsters">NiaDB</a> (meowdb.com) by monster, and kept on your computer.</li>
         <li><b>Discord and Telegram</b>: only if you add them. Sales and store openings are sent straight from your computer to your own webhook or bot. They include the item, price, buyer's name and your character's name.</li>
+        <li><b>Shared listings</b> (Windows app, on unless you untick <b>Share listings</b> in Settings): the listings read off other players' shop windows go to MapleLens's relay (<code>listings.maple.observer</code>, on Cloudflare), at most once a minute, and the prices every player's copy saw come back from it. Each listing is only the item's id, its price, quantity and whether it sold, the channel and room when known, when it was seen, an item's stats, and the shop as a short one-way hash of its title. Never a player's name, the shop's title, or anything about you; your copy is a random id made once. Your own store is never sent. Nothing is asked of the relay until you have opened a shop window.</li>
+        <li><b>Price alerts</b>: an item you star at a price is told through your own Discord, Telegram or phone when a listing at or under it is seen.</li>
         <li><b>Updates</b> (Windows app): it checks GitHub once a day for a new release and downloads one only when you click to install it.</li>
       </ul>
       <p>Like any website, these services see your IP address when you connect to them, under their own privacy policies.</p>

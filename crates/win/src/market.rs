@@ -118,7 +118,7 @@ impl MarketWatch {
         if !changed {
             return;
         }
-        let settings = lock(&self.settings).clone();
+        let settings = *lock(&self.settings);
         let now = paths::now_unix();
         let prices = {
             let mut relay = lock(&self.relay);

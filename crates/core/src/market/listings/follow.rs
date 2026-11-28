@@ -138,7 +138,7 @@ mod tests {
         pointed.rows[1].price = "2?0".into();
         assert!(follow.update(Some(pointed), None).is_none());
         assert!(follow.update(Some(shop.clone()), None).is_none(), "back as it was: one look again first");
-        assert!(follow.update(Some(shop.clone()), None).is_some());
+        assert!(follow.update(Some(shop), None).is_some());
         let scrolled = page(vec![row("Blue Potion", "200", 200), row("Elixir", "3,000", 232)]);
         assert!(follow.update(Some(scrolled.clone()), None).is_none());
         let believed = follow.update(Some(scrolled), None).unwrap();

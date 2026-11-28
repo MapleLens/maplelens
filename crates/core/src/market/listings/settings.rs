@@ -8,7 +8,7 @@ use super::deals::DealRules;
 /// The deal threshold's range in the settings window (percent under the price).
 pub const MIN_UNDER_RANGE: (u32, u32) = (5, 60);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MarketSettings {
     /// Badges beside other players' shop rows (and the player's own: priced low / fair / high).
     pub badges: bool,

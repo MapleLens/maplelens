@@ -67,11 +67,11 @@ fn check_boxes_flip_their_setting() {
         (Control::NotifyStore, Settings { notify_store: !defaults.notify_store, ..defaults.clone() }),
         (Control::TrainingExp, Settings { training_card: !defaults.training_card, ..defaults.clone() }),
         (Control::MarketBadges, {
-            let market = MarketSettings { badges: false, deal_popups: false, ..defaults.market.clone() };
+            let market = MarketSettings { badges: false, deal_popups: false, ..defaults.market };
             Settings { market, ..defaults.clone() }
         }),
         (Control::ShareListings, {
-            let market = MarketSettings { share_listings: false, ..defaults.market.clone() };
+            let market = MarketSettings { share_listings: false, ..defaults.market };
             Settings { market, ..defaults.clone() }
         }),
     ] {
