@@ -38,7 +38,7 @@ fn atlas(bundled: Atlas, font: &str) -> Atlas {
     atlas
 }
 
-fn reader(bundled: Atlas, font: &str, thicken: bool) -> TextReader {
+pub(crate) fn reader(bundled: Atlas, font: &str, thicken: bool) -> TextReader {
     let ocr: Box<dyn Ocr + Send> = match ocr::WindowsOcr::new(thicken) {
         Some(engine) => Box::new(engine),
         None => {

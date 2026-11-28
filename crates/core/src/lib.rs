@@ -4,6 +4,7 @@
 //! all detection, reading, market logic and drawing; each only supplies screen capture, the mouse and a place
 //! to show the card.
 
+pub mod character;
 pub mod config;
 pub mod drops;
 pub mod geometry;

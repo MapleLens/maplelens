@@ -1,5 +1,6 @@
 //! Drawing the overlays: the price card, the rank panel and the store status pill, as straight-alpha RGBA images.
 
+pub mod advice_card;
 pub mod canvas;
 pub mod card;
 pub mod details;
