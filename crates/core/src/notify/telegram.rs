@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Connector, EXAMPLE_ITEM, Notification, Request, Sale, StoreChange, grouped, item_icon_url};
+use super::{Connector, EXAMPLE_ITEM, Notification, Request, Sale, StoreChange, alert_words, grouped, item_icon_url};
 
 const API: &str = "https://api.telegram.org/bot";
 /// Notifications in one message: a burst of sales is one message, well under Telegram's 4096 characters.
@@ -108,6 +108,15 @@ impl Telegram {
         match notification {
             Notification::Sale(sale) => sale_text(sale),
             Notification::Store(change) => store_text(change),
+            Notification::PriceAlert(alert) => {
+                let (headline, detail) = alert_words(alert);
+                format!(
+                    "🔔 <b>{}</b>
+{}",
+                    escape(&headline),
+                    escape(&detail)
+                )
+            }
         }
     }
 
@@ -207,6 +216,7 @@ impl Connector for Telegram {
         for notification in batch {
             let picture = match notification {
                 Notification::Sale(sale) => sale.picture,
+                Notification::PriceAlert(alert) => Some(alert.item_id),
                 Notification::Store(_) => None,
             };
             if let Some(picture) = picture {

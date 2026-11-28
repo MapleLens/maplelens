@@ -4,7 +4,7 @@
 
 use serde_json::json;
 
-use super::{Connector, Notification, Request, Sale, StoreChange, grouped, item_icon_url};
+use super::{Connector, Notification, Request, Sale, StoreChange, alert_words, grouped, item_icon_url};
 
 /// The relay; `docs/app/phone/relay.js` has the same address.
 pub const RELAY_URL: &str = "https://push.maple.observer";
@@ -145,6 +145,11 @@ impl Connector for Phone {
             .iter()
             .filter_map(|n| match n {
                 Notification::Store(change) => Some(self.store(change)),
+                Notification::PriceAlert(alert) => {
+                    let (headline, detail) = alert_words(alert);
+                    let tag = format!("alert-{}", alert.item_id);
+                    Some(self.message(&headline, &detail, Some(item_icon_url(alert.item_id)), Some(&tag)))
+                }
                 Notification::Sale(_) => None,
             })
             .collect();
@@ -152,7 +157,7 @@ impl Connector for Phone {
             .iter()
             .filter_map(|n| match n {
                 Notification::Sale(sale) => Some(sale),
-                Notification::Store(_) => None,
+                Notification::Store(_) | Notification::PriceAlert(_) => None,
             })
             .collect();
         requests.extend(self.sales(&sales));

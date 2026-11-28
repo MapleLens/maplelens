@@ -100,7 +100,7 @@ mod tests {
             .iter()
             .filter_map(|n| match n {
                 Notification::Store(s) => Some((s.opened, s.owner.clone())),
-                Notification::Sale(_) => None,
+                Notification::Sale(_) | Notification::PriceAlert(_) => None,
             })
             .collect()
     }

@@ -18,6 +18,34 @@ pub enum Notification {
     Sale(Sale),
     /// The player's store was detected open, or closed.
     Store(StoreChange),
+    /// A starred item listed at or under the player's price (`market::listings::alerts`).
+    PriceAlert(PriceAlert),
+}
+
+pub use crate::market::listings::alerts::AlertHit as PriceAlert;
+
+/// A price alert in words: the headline ("Ilbi Throwing-Stars at 2,400,000") and where and against what
+/// ("Your price: 2,500,000 · 1 listed · in Stars and more stars · ch 5, room 12"). Plain text: each connector escapes
+/// it its own way.
+pub fn alert_words(alert: &PriceAlert) -> (String, String) {
+    let headline = format!("{} at {}", alert.item, grouped(alert.each as i64));
+    let mut detail = vec![format!("Your price: {}", grouped(alert.at_most as i64))];
+    if let Some(quantity) = alert.quantity.filter(|&q| q > 1) {
+        detail.push(format!("{} listed", grouped(quantity as i64)));
+    }
+    match &alert.shop {
+        Some(shop) => detail.push(format!("in {shop}")),
+        None if alert.shared => detail.push("seen by another MapleLens player".into()),
+        None => {}
+    }
+    let place = match (alert.channel, alert.room) {
+        (Some(channel), Some(room)) => Some(format!("ch {channel}, room {room}")),
+        (Some(channel), None) => Some(format!("ch {channel}")),
+        (None, Some(room)) => Some(format!("room {room}")),
+        (None, None) => None,
+    };
+    detail.extend(place);
+    (headline, detail.join(" · "))
 }
 
 /// A store opening (found open) or closing.
@@ -113,6 +141,8 @@ impl NotifySettings {
         match notification {
             Notification::Sale(_) => self.sales,
             Notification::Store(_) => self.store,
+            // Starring an item is the asking.
+            Notification::PriceAlert(_) => true,
         }
     }
 }
@@ -164,6 +194,39 @@ pub fn iso_utc(unix: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn price_alerts_say_what_for_how_much_and_where() {
+        let alert = PriceAlert {
+            item: "Ilbi Throwing-Stars".into(),
+            item_id: 2_070_006,
+            each: 2_400_000,
+            at_most: 2_500_000,
+            quantity: Some(1),
+            shop: Some("Stars".into()),
+            channel: Some(5),
+            room: Some(12),
+            shared: false,
+        };
+        let (headline, detail) = alert_words(&alert);
+        assert_eq!(headline, "Ilbi Throwing-Stars at 2,400,000");
+        assert_eq!(detail, "Your price: 2,500,000 · in Stars · ch 5, room 12");
+        let shared = PriceAlert { shop: None, room: None, quantity: None, shared: true, ..alert };
+        assert_eq!(alert_words(&shared).1, "Your price: 2,500,000 · seen by another MapleLens player · ch 5");
+        let note = Notification::PriceAlert(shared);
+        assert!(NotifySettings::default().allows(&note), "a starred item is the asking");
+        let discord = discord::Discord::new("https://discord.com/api/webhooks/1/abc").unwrap();
+        let body: serde_json::Value = serde_json::from_str(&discord.requests(&[note.clone()], 0.0)[0].body).unwrap();
+        assert_eq!(body["embeds"][0]["title"], "Ilbi Throwing-Stars at 2,400,000");
+        let telegram = telegram::Telegram::new("123456789:AAFakeTokenForTests_abcdefghijklmnop-Q", 7).unwrap();
+        assert!(telegram.requests(&[note.clone()], 0.0)[0].url.ends_with("/sendPhoto"));
+        let phone = phone::Phone::new("AbCdEfGhIjKlMnOp.qRsTuVwXyZ0123456789-_ab").unwrap();
+        let body: serde_json::Value = serde_json::from_str(&phone.requests(&[note], 0.0)[0].body).unwrap();
+        assert_eq!(
+            (body["title"].as_str(), body["tag"].as_str()),
+            (Some("Ilbi Throwing-Stars at 2,400,000"), Some("alert-2070006"))
+        );
+    }
 
     #[test]
     fn numbers_are_grouped() {
