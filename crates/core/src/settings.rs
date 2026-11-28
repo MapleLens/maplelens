@@ -37,6 +37,10 @@ pub struct Settings {
     /// The training card's party quest stage and answers, on the quest's maps. Hidden until a real run has checked
     /// it (the stages were only tried on a drawn minimap): off, with no switch in the settings window or the tray.
     pub quest_helper: bool,
+    /// The quest card beside the Quest window and the crafting card beside the Crafting Journal (found by OCR of the
+    /// client every few seconds). Off, with no switch, until real captures have checked the windows' reading (the scan
+    /// costs 130-290 ms of OCR every 3 s at 1200p): settings.json turns them on.
+    pub window_cards: bool,
     /// Which corner of the game the training card sits in.
     pub training_corner: Corner,
     /// Where the player dragged the training card and the map drops panel (top-left as fractions of the game window;
@@ -117,6 +121,7 @@ impl Default for Settings {
             notify_store: true,
             training_card: true,
             quest_helper: false,
+            window_cards: false,
             training_corner: Corner::default(),
             training_at: None,
             drops_at: None,
@@ -159,6 +164,9 @@ impl Settings {
         }
         if let Some(v) = flag("quest_helper") {
             settings.quest_helper = v;
+        }
+        if let Some(v) = flag("window_cards") {
+            settings.window_cards = v;
         }
         // "map_drops" (0.2.x) is ignored: the panel opens from the EXP card's button now, never by itself.
         settings.training_at = fraction(raw.get("training_at"));
@@ -205,6 +213,7 @@ impl Settings {
         map.insert("notify_store".into(), json!(self.notify_store));
         map.insert("training_card".into(), json!(self.training_card));
         map.insert("quest_helper".into(), json!(self.quest_helper));
+        map.insert("window_cards".into(), json!(self.window_cards));
         map.insert("training_corner".into(), json!(self.training_corner.key()));
         for (key, at) in [("training_at", self.training_at), ("drops_at", self.drops_at)] {
             if let Some((x, y)) = at {

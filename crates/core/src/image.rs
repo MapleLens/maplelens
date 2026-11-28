@@ -351,6 +351,20 @@ pub fn encode_png(image: &RgbImage) -> Vec<u8> {
     out
 }
 
+/// Encode straight RGBA as PNG (a rendered card saved for a look).
+pub fn encode_png_rgba(width: usize, height: usize, rgba: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width as u32, height as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        if let Ok(mut writer) = encoder.write_header() {
+            let _ = writer.write_image_data(rgba);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::RgbImage;

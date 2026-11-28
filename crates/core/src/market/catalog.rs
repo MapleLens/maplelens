@@ -78,7 +78,7 @@ fn same_numbers(read: &str, name: &str) -> bool {
 }
 
 /// Lowercase letters and digits only: what two spellings of one name have in common.
-fn key(name: &str) -> String {
+pub(crate) fn key(name: &str) -> String {
     name.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
 }
 
@@ -112,7 +112,7 @@ fn confusable(a: u8, b: u8) -> bool {
 /// Similarity 0..100 of two keys: `ratio`'s measure (insertions and deletions cost 1, a wrong letter 2) except that a
 /// confusable letter costs `CONFUSABLE_COST`. None when it is under `cutoff`, which lets the scan give up on a candidate
 /// as soon as even its best row cannot get the total cost under the budget (nearly all names are far from a read).
-fn similarity(a: &[u8], b: &[u8], cutoff: f64) -> Option<f64> {
+pub(crate) fn similarity(a: &[u8], b: &[u8], cutoff: f64) -> Option<f64> {
     let total = (a.len() + b.len()) as f64;
     if total == 0.0 {
         return Some(100.0);

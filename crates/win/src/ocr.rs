@@ -73,6 +73,63 @@ impl WindowsOcr {
     }
 }
 
+/// Tiles of a whole frame overlap by this much, so a line cut by a tile's edge is read whole by the next.
+const TILE_OVERLAP: usize = 48;
+
+impl WindowsOcr {
+    /// Every line of a grey image as it is (no upscale: the game's window text is large enough at 1x), with where it
+    /// is. An image larger than the engine takes is read in overlapping tiles; a line read twice is kept once.
+    pub fn frame_lines(&self, image: &GrayImage) -> windows::core::Result<Vec<TextLine>> {
+        let max = OcrEngine::MaxImageDimension().map_or(2600, |m| m as usize).max(TILE_OVERLAP * 4);
+        let mut lines: Vec<TextLine> = Vec::new();
+        let step = max - TILE_OVERLAP;
+        let mut y0 = 0;
+        loop {
+            let mut x0 = 0;
+            loop {
+                let (w, h) = ((image.width - x0).min(max), (image.height - y0).min(max));
+                let mut tile = GrayImage::new(w, h);
+                for y in 0..h {
+                    tile.data[y * w..(y + 1) * w]
+                        .copy_from_slice(&image.data[(y0 + y) * image.width + x0..(y0 + y) * image.width + x0 + w]);
+                }
+                for line in self.recognize_result(&tile)?.Lines()? {
+                    let rects: Vec<_> = line.Words()?.into_iter().filter_map(|w| w.BoundingRect().ok()).collect();
+                    if rects.is_empty() {
+                        continue;
+                    }
+                    let left = rects.iter().map(|r| r.X).fold(f32::MAX, f32::min);
+                    let top = rects.iter().map(|r| r.Y).fold(f32::MAX, f32::min);
+                    let right = rects.iter().map(|r| r.X + r.Width).fold(f32::MIN, f32::max);
+                    let bottom = rects.iter().map(|r| r.Y + r.Height).fold(f32::MIN, f32::max);
+                    let (x, y) = (left.round() as i32 + x0 as i32, top.round() as i32 + y0 as i32);
+                    let found = TextLine::new(
+                        line.Text()?.to_string().trim(),
+                        x,
+                        y,
+                        (right - left).round() as i32,
+                        (bottom - top).round() as i32,
+                    );
+                    let twice =
+                        lines.iter().any(|l| l.text == found.text && (l.x - x).abs() <= 3 && (l.y - y).abs() <= 3);
+                    if !twice {
+                        lines.push(found);
+                    }
+                }
+                if x0 + w >= image.width {
+                    break;
+                }
+                x0 += step;
+            }
+            if y0 + max.min(image.height - y0) >= image.height {
+                break;
+            }
+            y0 += step;
+        }
+        Ok(lines)
+    }
+}
+
 /// Whether an OCR language is installed; tests that need OCR say so and skip without one (as on some CI images).
 #[cfg(test)]
 pub fn available() -> bool {

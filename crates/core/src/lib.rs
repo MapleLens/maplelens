@@ -5,16 +5,19 @@
 //! to show the card.
 
 pub mod config;
+pub mod crafting;
 pub mod drops;
 pub mod geometry;
 pub mod hotkey;
 pub mod image;
+pub mod inventory;
 pub mod mapinfo;
 pub mod market;
 pub mod notify;
 pub mod pill;
 pub mod pipeline;
 pub mod placement;
+pub mod quest;
 pub mod ranking;
 pub mod render;
 pub mod scale_vote;

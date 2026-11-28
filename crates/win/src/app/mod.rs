@@ -2,6 +2,7 @@
 
 mod drops;
 mod follow;
+mod game_windows;
 mod map;
 mod phone;
 mod pointer;
@@ -134,6 +135,8 @@ pub struct App {
     drops: drops::DropsUi,
     /// The pointer drawn over those cards, and their presses and drags.
     pointer: pointer::PointerUi,
+    /// The quest and crafting cards beside the Quest window and the Crafting Journal.
+    game_windows: game_windows::GameWindowsUi,
     /// The game's UI scale as the hover thread measured it off the status bar.
     ui: Arc<maplelens_core::geometry::UiScale>,
     confirmed: Option<String>,
@@ -261,6 +264,7 @@ impl App {
             training_card: None,
             drops: drops::DropsUi::new()?,
             pointer: pointer::PointerUi::new()?,
+            game_windows: game_windows::GameWindowsUi::new(app_ui.clone(), debug)?,
             ui: app_ui,
             confirmed: None,
             enabled,
@@ -421,6 +425,21 @@ impl App {
         }
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_info_window())).is_err() {
             crate::error!("rank panel tick failed");
+        }
+        if self.settings.window_cards {
+            let here = self.training.as_ref().and_then(|(_, t)| t.location.as_ref()).map(|l| l.name.clone());
+            let now = self.now();
+            let (cards, fonts, catalog, drops) =
+                (&mut self.game_windows, &self.fonts, &self.catalog, self.drops.book());
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                cards.tick(fonts, catalog, drops, here.as_deref(), now);
+            }))
+            .is_err()
+            {
+                crate::error!("quest and crafting cards tick failed");
+            }
+        } else {
+            self.game_windows.hide();
         }
         let now = self.now();
         let item_showing = self.hover.is_some();

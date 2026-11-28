@@ -165,3 +165,19 @@ pub const MAP_STALE_S: f64 = 2.0;
 pub const MAP_FORGET_S: f64 = 0.6;
 /// A reading that matched no map is ignored this long (OCR then tries other readings).
 pub const MAP_REJECT_S: f64 = 10.0;
+
+// --- Quest and crafting cards: beside the Quest window and the Crafting Journal ---
+/// Quests, monsters, items and every map's spawns: maplestory.io's MapleStory Classic World data, which numbers them
+/// as the game does; GMS v40 (the map helper's) numbers monsters differently (its Snail is 100100, Classic's 2).
+pub const QUEST_API: &str = ITEM_API;
+/// Quests and spawns change with game patches only.
+pub const QUEST_DATA_MAX_AGE_S: f64 = 7.0 * 24.0 * 3600.0;
+/// Hunting maps listed per monster.
+pub const QUEST_SPOTS: usize = 2;
+/// The game windows are looked for by OCR of the whole client this often while no window is up: a 1080p frame's OCR
+/// costs a fair share of a core for a moment, and a window opened stays open for seconds.
+pub const GAME_WINDOWS_SEARCH_S: f64 = 3.0;
+/// While a window is up it is read this often (its counts change as the player plays).
+pub const GAME_WINDOWS_POLL_S: f64 = 1.5;
+/// A window not seen for this long is closed (one look missed under the pointer must not blink the card).
+pub const GAME_WINDOWS_HIDE_S: f64 = 4.0;

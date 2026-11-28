@@ -53,6 +53,7 @@ impl App {
             self.training_window.hide();
             self.drops.hide();
             self.pointer.hide();
+            self.game_windows.hide();
         }
     }
 

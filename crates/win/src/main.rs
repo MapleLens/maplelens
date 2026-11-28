@@ -19,6 +19,10 @@ mod elevate;
 #[cfg(windows)]
 mod game;
 #[cfg(windows)]
+mod game_windows;
+#[cfg(all(test, windows))]
+mod game_windows_tests;
+#[cfg(windows)]
 mod icon;
 #[cfg(windows)]
 mod installer;
@@ -45,6 +49,10 @@ mod paths;
 mod phone;
 #[cfg(windows)]
 mod potions;
+#[cfg(all(windows, test))]
+mod quest_tests;
+#[cfg(windows)]
+mod quests;
 #[cfg(all(windows, test))]
 mod reading_bench;
 #[cfg(windows)]
@@ -92,11 +100,13 @@ const HELP: &str = "MapleLens: screen-reading overlays for MapleStory Classic.
 Usage: maplelens [--snapshot PATH] [--debug] [--version]
        maplelens --screenshot OUT.png [--wait SECONDS] [--blur X,Y,W,H]...
        maplelens --shop
+       maplelens --quest NAME OUT.png
 
   --snapshot PATH     use a local price snapshot instead of automatic hourly updates
   --debug             also log detection details to maplelens.log, save each new tooltip to debug\\ and
                       print your Store Permit's events (also kept in debug\\shop_events.log)
   --shop              only watch your Store Permit (sales, visitors, chat, closing) and print its events
+  --quest NAME FILE   draw the quest helper's panel for the quest NAME to FILE, and print what it says
   --version           print the version
   --screenshot FILE   save a picture of the game with MapleLens's cards drawn in (for docs and bug reports)
   --wait SECONDS      time to bring the game to the front before the screenshot (default 5)
@@ -112,6 +122,8 @@ struct Args {
     updated_from: Option<String>,
     wait_s: f64,
     blur: Vec<(usize, usize, usize, usize)>,
+    /// `--quest NAME OUT.png`.
+    quest: Option<(String, std::path::PathBuf)>,
 }
 
 #[cfg(windows)]
@@ -137,6 +149,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
         updated_from: None,
         wait_s: 5.0,
         blur: Vec::new(),
+        quest: None,
     };
     let mut args = args.skip(1);
     while let Some(arg) = args.next() {
@@ -150,6 +163,10 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Args, String> {
                 parsed.wait_s = args.next().and_then(|v| v.parse().ok()).ok_or("--wait needs a number of seconds")?;
             }
             "--blur" => parsed.blur.push(rectangle(&args.next().ok_or("--blur needs X,Y,W,H")?)?),
+            "--quest" => {
+                let name = args.next().ok_or("--quest needs a quest name")?;
+                parsed.quest = Some((name, args.next().ok_or("--quest needs a file name after the quest")?.into()));
+            }
             "--version" | "-V" => return Err(format!("maplelens {}", env!("CARGO_PKG_VERSION"))),
             "--help" | "-h" => return Err(HELP.to_string()),
             other => return Err(format!("unknown option {other}\n\n{HELP}")),
@@ -187,6 +204,24 @@ fn main() -> std::process::ExitCode {
             Ok(()) => std::process::ExitCode::SUCCESS,
             Err(error) => {
                 println!("screenshot failed: {error}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+    if let Some((name, out)) = &args.quest {
+        log::init(args.debug);
+        let path = args.snapshot.clone().unwrap_or_else(paths::snapshot_file);
+        return match quests::preview(name, out, &app::build_catalog(&path)) {
+            Ok(summary) => {
+                println!(
+                    "{summary}
+Saved {}",
+                    out.display()
+                );
+                std::process::ExitCode::SUCCESS
+            }
+            Err(error) => {
+                println!("quest helper: {error}");
                 std::process::ExitCode::FAILURE
             }
         };
