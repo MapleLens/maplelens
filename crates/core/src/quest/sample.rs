@@ -35,7 +35,7 @@ pub fn sample_guide() -> Guide {
                 name: "Horny Mushroom".into(),
                 level: Some(22),
                 count: 30,
-                have: Some(12),
+                have: None,
                 here: false,
                 spots: Some(vec![
                     spot(10_000_404, "Ant Tunnel IV", "Dungeon", 41, 0.64),
@@ -89,7 +89,7 @@ pub fn sample_guide() -> Guide {
 /// The same guide before anything but the quest itself is known.
 pub fn sample_loading() -> Guide {
     let mut guide = sample_guide();
-    guide.hunts.iter_mut().for_each(|h| h.spots = None);
+    guide.hunts.iter_mut().for_each(|h| (h.spots, h.have) = (None, None));
     guide.items.iter_mut().for_each(|g| g.sources = None);
     guide
 }

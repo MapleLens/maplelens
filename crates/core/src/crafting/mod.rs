@@ -9,6 +9,7 @@
 pub mod journal;
 pub mod lists;
 pub mod sample;
+pub mod view;
 
 use std::collections::{HashMap, HashSet};
 

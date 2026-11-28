@@ -2,6 +2,7 @@
 
 pub mod canvas;
 pub mod card;
+pub mod craft_card;
 pub mod details;
 pub mod drops_card;
 pub mod font;
