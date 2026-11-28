@@ -2,6 +2,7 @@
 //! the text of titles and name plates (glyph matching, with an optional OCR fallback).
 
 pub mod bitmap;
+pub mod char_window;
 pub mod find;
 pub mod gaps;
 pub mod gauge;

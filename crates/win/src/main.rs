@@ -11,6 +11,8 @@ mod app;
 #[cfg(windows)]
 mod capture;
 #[cfg(windows)]
+mod character;
+#[cfg(windows)]
 mod clipboard;
 #[cfg(windows)]
 mod drops;
@@ -18,6 +20,8 @@ mod drops;
 mod elevate;
 #[cfg(windows)]
 mod game;
+#[cfg(windows)]
+mod gamedata;
 #[cfg(windows)]
 mod icon;
 #[cfg(windows)]

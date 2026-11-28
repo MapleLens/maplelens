@@ -1,5 +1,6 @@
 //! Wires the detection threads to the overlay windows on the UI thread.
 
+mod character;
 mod drops;
 mod follow;
 mod map;
@@ -132,6 +133,8 @@ pub struct App {
     training_card: TrainingCard,
     /// The map drops panel beside the training card, and a hovered drop's price card.
     drops: drops::DropsUi,
+    /// The advice panel beside the Character Stat window.
+    character: character::CharacterUi,
     /// The pointer drawn over those cards, and their presses and drags.
     pointer: pointer::PointerUi,
     /// The game's UI scale as the hover thread measured it off the status bar.
@@ -231,6 +234,7 @@ impl App {
             Box::new(net::get_bytes),
             update::PUBLIC_KEY,
         );
+        let character_events = crate::character::spawn(app_ui.clone(), catalog.clone(), enabled.clone(), debug);
         let icon = icon::load(None);
         let mut app = Self {
             fonts,
@@ -260,6 +264,7 @@ impl App {
             training_window: LayeredWindow::new()?,
             training_card: None,
             drops: drops::DropsUi::new()?,
+            character: character::CharacterUi::new(character_events)?,
             pointer: pointer::PointerUi::new()?,
             ui: app_ui,
             confirmed: None,
@@ -399,6 +404,10 @@ impl App {
         // After the training card: the panel goes beside it, where it was just put.
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_drops())).is_err() {
             crate::error!("map drops tick failed");
+        }
+        let (character, fonts) = (&mut self.character, &self.fonts);
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| character.tick(fonts))).is_err() {
+            crate::error!("character panel tick failed");
         }
         while let Ok(catalog) = self.catalog_updates.try_recv() {
             let catalog = Arc::new(catalog);

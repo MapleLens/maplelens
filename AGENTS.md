@@ -107,6 +107,7 @@ crates/core/src/          platform-free; everything here is unit-testable
     locate.rs             candidate_tops: a tooltip pushed up by the game's bottom clamp
     find.rs               find_tooltips: tooltips anywhere in a frame (no mouse; the browser)
     info_window.rs        the Character Info window by its title (ncc.rs: pyramid template matching)
+    char_window/          the player's own windows (Stat, Equipment, Inventory, Storage) by measured specs
     map_tooltip.rs        world-map tooltips: top-hat text mask, tint pre-check, title + box from OCR lines
     segment.rs            lines (dense band -> baseline) and glyph runs of a text mask
     glyphs.rs             Atlas: glyph matching, touching-letter splits, learning from confirmed reads
@@ -143,6 +144,9 @@ crates/core/src/          platform-free; everything here is unit-testable
                           potions (candidates, PotionWatcher: quickslots -> totals per item, Potions), kpq (stages,
                           Cloto's answers, combinations, QuestTracker), towns (where EXP is no training), watcher
                           (TrainingWatcher: frames in, Training out)
+  character/              the player's own character: CharacterStats (+ typical builds), stat_text (Stat window
+                          lines), gear (game data, tooltips, rolls, scrolls), inventory (pages merged), book
+                          (character.json), advice (AP, gear, scrolls)
   pill.rs                 which status the bottom-left pill shows (the store's, or a training hint), held and timed
   placement.rs, settings.rs, hotkey.rs (naming and building the show/hide combo)
 crates/win/src/           the Windows app (only this crate talks to Win32)
@@ -158,6 +162,8 @@ crates/win/src/           the Windows app (only this crate talks to Win32)
   phone.rs                the phone pairing's relay requests (a thread); app/phone.rs: its presses and answers
   shop.rs, wgc.rs         the shop watcher thread (and `--shop`), fed by Windows Graphics Capture; app/status.rs:
                           the status pill
+  character.rs            the character windows' reader thread; gamedata.rs: maplestory.io items for advice;
+                          app/character.rs: the advice panel beside the Stat window
   training.rs             the training reader thread (window capture, Windows OCR of the minimap, training.json);
                           app/training.rs: the EXP strip in the corner picked in the settings (placement.rs
                           place_beside_bar: filling the room beside the status bar; else place_in_corner); tray:
@@ -346,6 +352,55 @@ in an old settings.json. Windows only for now.
 - The list: every monster as a tile on top, then the map's ten dearest worthy drops (5 to a row). Over the cards the
   game's own cursor is drawn (maplestory.io's `UI/Basic.img/Cursor` frames 0 and 12, downloaded once into
   `cache\cursor`, never committed) at the game's art size, UI scale x 1.5625; `render::pointer`'s arrow until then.
+
+## The character helper (`core/src/character`, `vision/char_window`, `win/src/character.rs`)
+
+The player's own windows read off the frame, kept per character in `character.json` (`character::book::Book`), and a
+"GET STRONGER" panel beside the Character Stat window, in the game's window style like the rank panel.
+**Not verified on a real frame yet: there are no captures of these windows.** Everything below the window search is
+tested on hand-written inputs (`tests/character.rs`, unit tests); the search and the reads wait for specs.
+- **`CharacterStats`** is what other features use (the maps helper, crafting): the last Stat window read, else
+  `CharacterStats::typical(branch, level)` (`Default`: a level 30 warrior), marked `assumed`. Every number the window
+  shows is an Option (None is not read, never 0); the four primaries are `total` (gear included) and `base` (AP).
+- **Windows are data, not code** (`WindowSpec`, `%LOCALAPPDATA%\MapleLens\windows\windows.json` and its title PNGs):
+  per window and UI scale, a title crop of a native capture, where it sits, the window's size, and where its text
+  lines, slot grid, tabs and equipment slots are, all measured on that capture. Found like Character Info (NCC on the
+  title, the spec captured nearest the UI scale, geometry scaled by `scale / at`). No specs: nothing is found or read,
+  rather than reading at guessed offsets. To add one: a native capture of the window at Default and Ideal Ratio
+  (`--debug` saves each found window to `debug\windows\`; before a spec exists, a whole-client capture), its title
+  cut out, the areas measured; bundle them in `crates/core/assets/windows` once checked (titles show no names).
+- **Stat window**: its lines are bands of dark ink on the panel (`text_bands`), read by the small UI's bitmap font
+  at Ideal Ratio (`shop_small_font`, as the shop's), OCR filling only its unknown letters (`fill_gaps`); at the
+  default ratios OCR alone until that font is learnt from captures (as `vector_font` was for the shop). Lines are
+  matched by their label, never by position (`stat_text::parse`); a value that does not parse is left unread, and a
+  read without job, level and all four primaries is no read. A read counts once two looks agree (the pointer).
+- **Equipment**: each spec slot's icon (`item_icon`, colour over its solid pixels) out of the game data's icons, or
+  an icon fingerprint (`icon_key`) learnt when the player rests on it: the character thread runs its own
+  `HoverDetector` there, so the tooltip names the item, and Windows OCR of the tooltip's light lines gives its stats
+  and upgrade slots left (`gear::parse_tooltip`; "(+N)" in the title is scrolls passed).
+- **Inventory and storage**: the visible page by icon and count (the quickslots' count digits), the open tab by the
+  one tab drawn apart from the others. A page counts once two looks agree, and joins the tab by the rows it shares
+  (`TabView::place`: rows compared by what each slot holds, counts from the newest page). A page sharing no row, or
+  fitting two places equally near the last page, replaces the tab's view: never double counted. Each tab keeps when
+  it was read. Equipment and tabs belong to the character whose Stat window was read last (`Book::current`).
+- **Game data**: maplestory.io's MCW item JSON (`ItemInfo::from_mcw`: `reqLevel`, `reqSTR`..., `reqJob` bits, `tuc`,
+  `incSTR`, `incPAD` or `incWAT`..., a scroll's `success`), for the price list's equipment and scrolls only, kept in
+  `cache\items` as our own `ItemInfo` plus the answer's icon (`iconRaw`, no second request), one request every 2 s,
+  and nothing fetched before the Stat window was first found. Scroll targets come from the game's numbering
+  (`Category::of_scroll`: 2040000 + 100 x armour category, 2043000/2044000 + weapon type).
+- **Advice** (`character::advice`; rules from the pre-Big Bang community guides: BasilMarket's job guides,
+  strategywiki.org "MapleStory/Classes" and "MapleStory/Formulas"; Classic World follows that era): AP goes to the
+  main stat, the secondary only up to the highest requirement of the gear worn and of the next piece suggested
+  (requirements are checked against totals, gear included); AP above 4 in an off stat, or secondary 10+ past what
+  gear asks, is named with the AP Reset Scroll. Gear: an empty expected slot (an overall covers top and bottom), a
+  piece 20+ levels under the player (two tiers; named only with something better for sale), or an unscrolled copy
+  rolled 6+ "main stat points" under the item's listed stats (the listed stats are the average roll; a scrolled copy
+  is never judged, its roll and its scrolls cannot be told apart). Better pieces: same category (a weapon its own
+  type), the job's, wearable now or with the AP left, above the worn piece's level, stronger, with a market price;
+  highest level first. Scrolls: per piece with slots left, the scroll for its category with the most expected gain
+  (`success` x `ItemStats::worth`), Chaos scrolls left out (random outcome). `worth` weighs one attack (magic for
+  magicians) as three main stat points (pre-Big Bang damage scales with attack x main stat), secondary half,
+  accuracy a quarter: a ranking rule of thumb, never shown as damage.
 
 ## Why MapleLens runs as administrator (`win/src/elevate.rs`)
 
