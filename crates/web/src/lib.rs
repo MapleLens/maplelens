@@ -149,7 +149,8 @@ impl Engine {
         let title_reader = TextReader::new(title_atlas(), Box::new(QueuedOcr(title_ocr.clone())));
         let name_reader = TextReader::new(name_atlas(), Box::new(QueuedOcr(name_ocr.clone())));
         let map_ocr = OcrQueue::shared(false);
-        let training = TrainingWatcher::new(Box::new(QueuedImageOcr(map_ocr.clone())), Tracker::new());
+        let mut training = TrainingWatcher::new(Box::new(QueuedImageOcr(map_ocr.clone())), Tracker::new());
+        training.set_catalog(catalog.clone());
         Ok(Engine {
             fonts,
             hover: HoverDetector::new(catalog.clone(), title_reader),
@@ -185,6 +186,7 @@ impl Engine {
         self.catalog = Arc::new(Catalog::new(snapshot.items, snapshot.generated_at));
         self.hover.set_catalog(self.catalog.clone());
         self.shop.set_catalog(self.catalog.clone());
+        self.training.set_catalog(self.catalog.clone());
         self.card = None;
         Ok(self.catalog.len() as u32)
     }
@@ -553,7 +555,8 @@ impl Engine {
 
     /// Redrawn when the numbers change, and every second (the card's clocks).
     fn update_training_card(&mut self, training: &Training, unix_now: f64) {
-        let strip = self.training_box.map(|(w, h)| Strip { width: Some(w), height: Some(h), bare: true, drops: None });
+        let strip =
+            self.training_box.map(|(w, h)| Strip { width: Some(w), height: Some(h), bare: true, ..Strip::default() });
         let show = Show { strip, ..self.training_show };
         let key = (training.clone(), show, unix_now as u64);
         if self.training_card.as_ref().is_some_and(|c| c.key == key) {
@@ -706,6 +709,9 @@ fn training_json(training: &Training) -> Value {
         "percent_per_hour": exp.percent_per_hour,
         "to_level_s": exp.to_level_s,
         "session": exp.session,
+        // What the gain messages said was picked up, valued, less the potions used (None: nothing read yet).
+        "net": exp.session.has_mesos().then(|| exp.session.net()),
+        "net_per_hour": exp.session.has_mesos().then(|| exp.session.net_per_hour()).flatten(),
         "map": exp.map,
         "map_stat": exp.map_stat,
         "potions": {

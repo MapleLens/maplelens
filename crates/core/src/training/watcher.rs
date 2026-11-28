@@ -2,13 +2,22 @@
 //! few seconds, into the session tracker and the party quest tracker. The platform calls `step` from its capture
 //! loop, and hands over the potions' icons (`add_potion_icon`) as it loads them.
 
+use std::sync::Arc;
+
+use super::buffs::{self, BuffEnded, BuffWatcher};
+use super::hud_reads::{self, NameVote};
 use super::kpq::{QuestTracker, Run};
+use super::levels::LevelTime;
+use super::loot::{self, settle_name};
 use super::map_name::{MapName, same_place};
-use super::potions::{PotionWatcher, Potions};
-use super::session::{Tracker, TrainingView};
+use super::pickups::{Message, PickupLog};
+use super::potions::{LowPotion, LowPotions, PotionWatcher, Potions};
+use super::session::{Session, Tracker, TrainingView};
 use crate::config;
 use crate::geometry::{Rect, scaled, ui_scale};
+use crate::image::RgbImage;
 use crate::mapinfo::Location;
+use crate::market::catalog::Catalog;
 use crate::pipeline::Screen;
 use crate::vision::gauge::read_exp;
 use crate::vision::hud::find_bar;
@@ -29,6 +38,11 @@ const MAP_KEEP_S: f64 = 120.0;
 const LIVE_S: f64 = 10.0;
 /// Room around the quickslots for their icons to be searched in, at 1x.
 const QUICKSLOT_REACH: f32 = 6.0;
+/// The gain messages are looked at this often: a busy stack moves several lines a second, and each line must be
+/// seen twice where the stack's moves put it.
+const NOTICE_POLL_S: f64 = 0.5;
+/// The character's name is read this often (it changes only on a switch).
+const NAME_POLL_S: f64 = 10.0;
 
 /// Everything the cards and the page show about training.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -45,6 +59,15 @@ pub struct Training {
     pub location: Option<Location>,
     /// When the bar, its EXP and the minimap's title were last found: what the status pill tells the player to fix.
     pub seen: HudSeen,
+    /// Sessions before this one, oldest first (the report pages through them).
+    pub history: Arc<Vec<Session>>,
+    /// Finished levels, oldest first, and the one going on (play time, where it was first seen).
+    pub levels: Arc<Vec<LevelTime>>,
+    pub level_running: Option<(f64, f64)>,
+    /// The last quickslot potion to fall under the player's number.
+    pub low_potion: Option<LowPotion>,
+    /// The last picked buff to end.
+    pub buff_ended: Option<BuffEnded>,
 }
 
 /// When parts of the HUD were last found (Unix seconds; None: not since the watcher started).
@@ -86,6 +109,22 @@ pub struct TrainingWatcher {
     icons: IconSet,
     potions: PotionWatcher,
     seen: HudSeen,
+    pickups: PickupLog,
+    next_notice: f64,
+    /// The status bar's top on the frame, and the UI scale it gave, from the last look at it.
+    bar_top: Option<i32>,
+    names: NameVote,
+    next_name: f64,
+    catalog: Option<Arc<Catalog>>,
+    /// The drops of the map's monsters, when known: a cut item name is matched to these first.
+    drops: Vec<String>,
+    low: LowPotions,
+    buffs: BuffWatcher,
+    history: Arc<Vec<Session>>,
+    levels: Arc<Vec<LevelTime>>,
+    /// The message and buff corners as last grabbed, kept for `--debug` when asked.
+    keep_areas: bool,
+    areas: (Option<RgbImage>, Option<RgbImage>),
 }
 
 impl TrainingWatcher {
@@ -104,7 +143,50 @@ impl TrainingWatcher {
             icons: IconSet::default(),
             potions: PotionWatcher::default(),
             seen: HudSeen::default(),
+            pickups: PickupLog::default(),
+            next_notice: f64::NEG_INFINITY,
+            bar_top: None,
+            names: NameVote::default(),
+            next_name: f64::NEG_INFINITY,
+            catalog: None,
+            drops: Vec::new(),
+            low: LowPotions::default(),
+            buffs: BuffWatcher::default(),
+            history: Arc::default(),
+            levels: Arc::default(),
+            keep_areas: false,
+            areas: (None, None),
         }
+    }
+
+    /// The price list: loot is valued by it, potions used by its NPC prices, and cut item names matched to it.
+    pub fn set_catalog(&mut self, catalog: Arc<Catalog>) {
+        self.catalog = Some(catalog);
+    }
+
+    /// The drops of the map's monsters (names), when known.
+    pub fn set_drop_names(&mut self, names: Vec<String>) {
+        self.drops = names;
+    }
+
+    /// Tell when a quickslot potion falls under this many (0: never).
+    pub fn set_potion_low(&mut self, threshold: u32) {
+        self.low.set_threshold(threshold);
+    }
+
+    /// The items whose buffs ending should be told (names as the item list spells them).
+    pub fn set_buff_chime(&mut self, names: &[String]) {
+        self.buffs.set_watched(names);
+    }
+
+    /// Keep the message and buff corners as grabbed, for `take_areas` (`--debug` saves them).
+    pub fn keep_areas(&mut self, keep: bool) {
+        self.keep_areas = keep;
+    }
+
+    /// The message corner (when it held a line) and the buff corner since the last call.
+    pub fn take_areas(&mut self) -> (Option<RgbImage>, Option<RgbImage>) {
+        std::mem::take(&mut self.areas)
     }
 
     /// A healing or buff item's icon (PNG from maplestory.io), so the quickslots can tell it. False when unreadable.
@@ -140,8 +222,9 @@ impl TrainingWatcher {
                 self.scale = Some(bar.width as f32 / config::STATUS_BAR_WIDTH as f32);
                 read_exp(&strip, bar)
             });
-            if bar.is_some() {
+            if let Some(bar) = bar {
                 self.seen.bar = Some(now);
+                self.bar_top = Some(strip_at.1 + bar.top as i32);
             }
             if reading.is_some() {
                 self.seen.exp = Some(now);
@@ -150,6 +233,29 @@ impl TrainingWatcher {
             if let Some(bar) = bar.filter(|_| !self.icons.is_empty()) {
                 self.look_at_quickslots(screen, bar, strip_at, now);
             }
+            if let Some(bar) = bar.filter(|_| now >= self.next_name) {
+                self.next_name = now + NAME_POLL_S;
+                let scale = self.scale.unwrap_or_else(|| ui_scale(bounds));
+                let read = hud_reads::name(screen, bar, strip_at, scale, self.ocr.as_mut());
+                if let Some(name) = self.names.read(read) {
+                    self.tracker.set_character(name);
+                }
+            }
+            if let Some(bar) = bar.filter(|_| self.buffs.due(now) && !self.icons.is_empty()) {
+                let scale = self.scale.unwrap_or_else(|| ui_scale(bounds));
+                let image = screen.grab(buffs::area(bounds, scale));
+                self.buffs.look(&image, &mut self.icons, quickslot::scale_of(bar), now);
+                if self.keep_areas {
+                    self.areas.1 = Some(image);
+                }
+            }
+        }
+        if now >= self.next_notice
+            && let Some(bar_top) = self.bar_top
+        {
+            self.next_notice = now + NOTICE_POLL_S;
+            looked = true;
+            self.look_at_notices(screen, bounds, bar_top, now);
         }
         if now >= self.next_map {
             self.next_map = now + MAP_POLL_S;
@@ -174,7 +280,41 @@ impl TrainingWatcher {
         let origin = (strip_at.0 - area.x, strip_at.1 - area.y);
         let totals = self.potions.look(&image, bar, origin, &mut self.icons, now).clone();
         let icons = &self.icons;
-        self.tracker.observe_potions(now, &totals, |id| icons.icon(id).map(|i| i.name.clone()).unwrap_or_default());
+        let name = |id: u32| icons.icon(id).map(|i| i.name.clone()).unwrap_or_default();
+        if let Some(catalog) = &self.catalog {
+            for &id in totals.keys() {
+                if let Some((price, _)) = loot::shop_price(catalog, &name(id)) {
+                    self.tracker.set_potion_cost(id, price);
+                }
+            }
+        }
+        self.low.check(&totals, name, now);
+        self.tracker.observe_potions(now, &totals, name);
+    }
+
+    /// The gain messages: each counted once into the session, item names settled and valued.
+    fn look_at_notices(&mut self, screen: &mut dyn Screen, bounds: Rect, bar_top: i32, now: f64) {
+        let scale = self.scale.unwrap_or_else(|| ui_scale(bounds));
+        let (lines, image) = hud_reads::notices(screen, bounds, bar_top, scale, self.ocr.as_mut());
+        if self.keep_areas && !lines.is_empty() {
+            self.areas.0 = Some(image);
+        }
+        let catalog = self.catalog.clone();
+        let messages: Vec<Message> = self
+            .pickups
+            .look(&lines, now)
+            .into_iter()
+            .map(|message| match message {
+                Message::Item { name, count, tab, cut } => {
+                    let name = settle_name(&name, cut, &self.drops, catalog.as_deref());
+                    Message::Item { name, count, tab, cut: false }
+                }
+                other => other,
+            })
+            .collect();
+        if !messages.is_empty() {
+            self.tracker.observe_pickups(now, &messages, |name| catalog.as_deref().and_then(|c| loot::worth(c, name)));
+        }
     }
 
     fn look_at_minimap(&mut self, screen: &mut dyn Screen, bounds: Rect, now: f64) {
@@ -223,7 +363,26 @@ impl TrainingWatcher {
         let potions = Potions::new(&exp.session.potions, &self.icons);
         let location = self.map.as_ref().map(|(map, _)| Location::new(&self.street, map));
         let (quest, minimap_right, seen) = (self.quest.current(now), self.minimap_right, self.seen);
-        Training { exp, quest, minimap_right, potions, location, seen }
+        // Shared, not copied, while they stay the same (the UI compares every update).
+        if self.history.as_slice() != self.tracker.history() {
+            self.history = Arc::new(self.tracker.history().to_vec());
+        }
+        if self.levels.as_slice() != self.tracker.level_times() {
+            self.levels = Arc::new(self.tracker.level_times().to_vec());
+        }
+        Training {
+            exp,
+            quest,
+            minimap_right,
+            potions,
+            location,
+            seen,
+            history: self.history.clone(),
+            levels: self.levels.clone(),
+            level_running: self.tracker.level_running(),
+            low_potion: self.low.last().cloned(),
+            buff_ended: self.buffs.ended().cloned(),
+        }
     }
 }
 

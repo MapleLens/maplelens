@@ -5,6 +5,7 @@ mod follow;
 mod map;
 mod phone;
 mod pointer;
+mod report;
 mod settings;
 mod status;
 mod training;
@@ -132,6 +133,8 @@ pub struct App {
     training_card: TrainingCard,
     /// The map drops panel beside the training card, and a hovered drop's price card.
     drops: drops::DropsUi,
+    /// The session report, opened from the strip or shown when a session ends; and the buff chime.
+    report: report::ReportUi,
     /// The pointer drawn over those cards, and their presses and drags.
     pointer: pointer::PointerUi,
     /// The game's UI scale as the hover thread measured it off the status bar.
@@ -216,7 +219,7 @@ impl App {
         let (training_commands, training_rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("training".into())
-            .spawn(move || crate::training::run(training_tx, training_rx))
+            .spawn(move || crate::training::run(training_tx, training_rx, debug))
             .map_err(|e| windows::core::Error::new(windows::core::HRESULT(-1), e.to_string()))?;
         workers::spawn_ranks(ranks.clone(), clock);
         let (catalog_tx, catalog_updates) = mpsc::channel();
@@ -260,6 +263,7 @@ impl App {
             training_window: LayeredWindow::new()?,
             training_card: None,
             drops: drops::DropsUi::new()?,
+            report: report::ReportUi::new()?,
             pointer: pointer::PointerUi::new()?,
             ui: app_ui,
             confirmed: None,
@@ -282,6 +286,9 @@ impl App {
             relaunch: None,
             quit: false,
         };
+        app.send_training(TrainingCommand::Catalog(app.catalog.clone()));
+        app.send_training(TrainingCommand::PotionLow(settings.potion_low));
+        app.send_training(TrainingCommand::BuffChime(settings.buff_chime.clone()));
         app.apply_overlay_enabled(settings.overlay_enabled);
         app.register_hotkey(settings.toggle_hotkey);
         if first_start {
@@ -396,6 +403,9 @@ impl App {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_training())).is_err() {
             crate::error!("training card tick failed");
         }
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_report())).is_err() {
+            crate::error!("session report tick failed");
+        }
         // After the training card: the panel goes beside it, where it was just put.
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_drops())).is_err() {
             crate::error!("map drops tick failed");
@@ -403,6 +413,7 @@ impl App {
         while let Ok(catalog) = self.catalog_updates.try_recv() {
             let catalog = Arc::new(catalog);
             let _ = self.to_hover.send(catalog.clone());
+            self.send_training(TrainingCommand::Catalog(catalog.clone()));
             self.catalog = catalog;
             self.cards.clear();
             self.hover = None;

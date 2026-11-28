@@ -13,6 +13,8 @@ pub mod locate;
 pub mod map_tooltip;
 pub mod minimap;
 pub mod ncc;
+pub mod notice_font;
+pub mod notices;
 pub mod pixel_font;
 pub mod quickslot;
 pub mod reader;

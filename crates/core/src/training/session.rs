@@ -17,6 +17,9 @@ use std::collections::{HashMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+use super::levels::{LevelClock, LevelTime};
+use super::loot::{Loot, Worth};
+use super::pickups::Message;
 use super::towns::is_town;
 use crate::vision::gauge::ExpReading;
 
@@ -46,6 +49,8 @@ const SAME_LEVEL: f64 = 0.02;
 const MAX_LEVEL_GROWTH: f64 = 2.0;
 /// Sessions kept in the history.
 const HISTORY: usize = 100;
+/// A session keeps its EXP minute by minute (for its report's chart) up to this many minutes.
+const MINUTES_KEPT: usize = 24 * 60;
 /// The card's graph spans the last ten minutes, a point every 10 s...
 pub const GRAPH_S: f64 = 600.0;
 pub const GRAPH_STEP_S: f64 = 10.0;
@@ -67,6 +72,9 @@ pub struct PotionStat {
     pub name: String,
     pub used: u32,
     pub picked: u32,
+    /// What an NPC shop charges for one (None: not known), when the session first used it.
+    #[serde(default)]
+    pub cost_each: Option<f64>,
 }
 
 /// One stretch of play.
@@ -88,6 +96,37 @@ pub struct Session {
     /// Sessions saved before potions were counted have none.
     #[serde(default)]
     pub potions: Vec<PotionStat>,
+    /// What the gain messages said was picked up (sessions saved before have none).
+    #[serde(default)]
+    pub loot: Loot,
+    /// EXP gained in each minute from the start, for the report's chart.
+    #[serde(default)]
+    pub per_minute: Vec<u64>,
+    /// Level ups, in seconds from the start.
+    #[serde(default)]
+    pub level_ups: Vec<f64>,
+}
+
+impl Session {
+    /// What the potions used cost at an NPC shop (those with a known price).
+    pub fn potion_cost(&self) -> f64 {
+        self.potions.iter().filter_map(|p| p.cost_each.map(|c| c * f64::from(p.used))).sum()
+    }
+
+    /// Mesos picked up and the loot's worth, less the potions used.
+    pub fn net(&self) -> f64 {
+        self.loot.mesos as f64 + self.loot.items_value() - self.potion_cost()
+    }
+
+    /// Net mesos an hour of play, after `MIN_RATE_S` of it.
+    pub fn net_per_hour(&self) -> Option<f64> {
+        (self.active_s >= MIN_RATE_S).then(|| self.net() * 3_600.0 / self.active_s)
+    }
+
+    /// Anything to say about mesos: pickups read, or potions used with a price.
+    pub fn has_mesos(&self) -> bool {
+        !self.loot.is_empty() || self.potion_cost() > 0.0
+    }
 }
 
 /// The tracker's numbers at one moment, for the cards and the page.
@@ -190,10 +229,18 @@ impl Play {
                 Some(p) => {
                     p.used += stat.used;
                     p.picked += stat.picked;
+                    p.cost_each = p.cost_each.or(stat.cost_each);
                 }
                 None => into.potions.push(stat),
             }
         }
+        into.loot.absorb(from.loot);
+        // The later stretch's minutes and level ups, on this one's clock.
+        let offset = ((from.started - into.started) / MINUTE_S).round().max(0.0) as usize;
+        for (i, gained) in from.per_minute.iter().enumerate() {
+            add_minute(&mut into.per_minute, offset + i, *gained);
+        }
+        into.level_ups.extend(from.level_ups.iter().map(|at| at + from.started - into.started));
         self.recent.extend(later.recent);
         self.recent_time.extend(later.recent_time);
         self.timeline.extend(later.timeline);
@@ -246,6 +293,17 @@ impl Play {
     }
 }
 
+/// `gained` added to minute `index` of a session.
+fn add_minute(minutes: &mut Vec<u64>, index: usize, gained: u64) {
+    if index >= MINUTES_KEPT {
+        return;
+    }
+    if minutes.len() <= index {
+        minutes.resize(index + 1, 0);
+    }
+    minutes[index] += gained;
+}
+
 /// A session left on a move to another map, kept aside in case the player is back within `HOP_S`.
 #[derive(Clone, Debug)]
 struct Hop {
@@ -276,6 +334,10 @@ pub struct Tracker {
     potions_seen: Option<f64>,
     /// The level's EXP as worked out from the highest share seen in it (the most precise).
     needed: Option<(u64, u32)>,
+    /// What an NPC shop charges for each potion, as far as known.
+    potion_costs: HashMap<u32, f64>,
+    /// How long levels take.
+    levels: LevelClock,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -283,6 +345,8 @@ struct Saved {
     session: Session,
     history: Vec<Session>,
     paused: bool,
+    #[serde(default)]
+    levels: Vec<LevelTime>,
 }
 
 impl Tracker {
@@ -297,6 +361,7 @@ impl Tracker {
                 play: Play { session: saved.session, ..Play::default() },
                 history: saved.history,
                 paused: saved.paused,
+                levels: LevelClock::new(saved.levels),
                 ..Self::default()
             },
             Err(_) => Self::default(),
@@ -304,12 +369,52 @@ impl Tracker {
     }
 
     pub fn to_json(&self) -> String {
-        let saved = Saved { session: self.shown().session.clone(), history: self.history.clone(), paused: self.paused };
+        let saved = Saved {
+            session: self.shown().session.clone(),
+            history: self.history.clone(),
+            paused: self.paused,
+            levels: self.levels.done.clone(),
+        };
         serde_json::to_string(&saved).unwrap_or_default()
     }
 
     pub fn history(&self) -> &[Session] {
         &self.history
+    }
+
+    /// Finished levels, oldest first.
+    pub fn level_times(&self) -> &[LevelTime] {
+        &self.levels.done
+    }
+
+    /// The level going on: (play time so far, where it was first seen in percent).
+    pub fn level_running(&self) -> Option<(f64, f64)> {
+        self.levels.current()
+    }
+
+    /// The character playing, as read off the status bar: level times are kept per character.
+    pub fn set_character(&mut self, name: &str) {
+        self.levels.set_character(name);
+    }
+
+    /// What an NPC shop charges for potion `id`: potions used are valued at it.
+    pub fn set_potion_cost(&mut self, id: u32, cost: f64) {
+        self.potion_costs.insert(id, cost);
+        for stat in self.play.session.potions.iter_mut().filter(|p| p.id == id && p.cost_each.is_none()) {
+            stat.cost_each = Some(cost);
+        }
+    }
+
+    /// Gain messages counted at `now`: added to the session (not while paused, nor in a town, where nothing
+    /// counts); `worth` values an item by its name.
+    pub fn observe_pickups(&mut self, now: f64, messages: &[Message], worth: impl Fn(&str) -> Worth) {
+        self.expire(now);
+        if self.paused || self.town {
+            return;
+        }
+        for message in messages {
+            self.play.session.loot.add(message, &worth);
+        }
     }
 
     pub fn session(&self) -> Session {
@@ -436,7 +541,8 @@ impl Tracker {
             let index = match stats.iter().position(|p| p.id == id) {
                 Some(index) => index,
                 None => {
-                    stats.push(PotionStat { id, name: name(id), ..PotionStat::default() });
+                    let cost_each = self.potion_costs.get(&id).copied();
+                    stats.push(PotionStat { id, name: name(id), cost_each, ..PotionStat::default() });
                     stats.len() - 1
                 }
             };
@@ -495,9 +601,11 @@ impl Tracker {
         }
         let counted = gap <= OBSERVED_GAP_S && !self.paused;
         let levels = self.play.session.levels;
-        let gain = if reading == last.reading { 0 } else { self.change(last.reading, reading) };
+        let gain = if reading == last.reading { 0 } else { self.change(last.reading, reading, now) };
         if counted && self.play.session.levels > levels {
             self.play.level_ups.push_back(now);
+            let at = now - self.play.session.started;
+            self.play.session.level_ups.push(at);
         }
         // The clock runs while EXP keeps coming; the stretch before the first gain after a pause in play counts
         // as play too (the monster took that long).
@@ -519,10 +627,11 @@ impl Tracker {
         session.ended = now;
         self.last = Some(Seen { at: now, reading });
         self.note_needed(reading);
+        self.levels.seen_at(reading.percent());
     }
 
     /// EXP gained going from `old` to `new` (0 for a loss, which is counted as lost, or another character).
-    fn change(&mut self, old: ExpReading, new: ExpReading) -> u64 {
+    fn change(&mut self, old: ExpReading, new: ExpReading, now: f64) -> u64 {
         let old_size = self.needed.map(|(n, _)| n).or_else(|| precise_size(old));
         let new_size = precise_size(new);
         let other_level =
@@ -536,6 +645,7 @@ impl Tracker {
             }
             let needed = old_size.or_else(|| old.needed()).unwrap_or(old.exp);
             self.play.session.levels += 1;
+            self.levels.level_up(needed, now);
             self.needed = None;
             self.note_needed(new);
             return needed.saturating_sub(old.exp) + new.exp;
@@ -555,6 +665,7 @@ impl Tracker {
     fn rebase(&mut self, reading: ExpReading) -> u64 {
         self.needed = None;
         self.note_needed(reading);
+        self.levels.seen_at(reading.percent());
         0
     }
 
@@ -568,6 +679,7 @@ impl Tracker {
 
     fn count_time(&mut self, now: f64, gap: f64) {
         self.play.session.active_s += gap;
+        self.levels.play(gap);
         self.play.recent_time.push_back((now, gap));
         if let Some(stat) = self.map_stat_mut() {
             stat.active_s += gap;
@@ -592,6 +704,8 @@ impl Tracker {
         let minute = (now / MINUTE_S).floor() as i64;
         play.minute = if play.minute.0 == minute { (minute, play.minute.1 + gain) } else { (minute, gain) };
         play.session.best_minute = play.session.best_minute.max(play.minute.1);
+        let index = ((now - play.session.started) / MINUTE_S).floor().max(0.0) as usize;
+        add_minute(&mut play.session.per_minute, index, gain);
         if let Some(stat) = self.map_stat_mut() {
             stat.gained += gain;
         }

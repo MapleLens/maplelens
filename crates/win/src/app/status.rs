@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use maplelens_core::geometry::ui_scale;
 use maplelens_core::pill::Facts;
-use maplelens_core::render::status_pill::{place_status, render_status};
+use maplelens_core::pill::Pill;
+use maplelens_core::render::status_pill::{place_status, render_status_with};
+use maplelens_core::training::loot::shop_price;
 use windows::Win32::Foundation::HWND;
 
 use super::App;
@@ -44,7 +46,8 @@ impl App {
         let scale = (ui_scale(client) * 100.0).round() / 100.0;
         let key = (pill, scale.to_bits());
         if self.status_card.as_ref().is_none_or(|(k, _)| *k != key) {
-            let card = render_status(&self.fonts, pill, scale).map(Arc::new);
+            let words = self.pill_words(pill);
+            let card = render_status_with(&self.fonts, pill, words.as_deref(), scale).map(Arc::new);
             self.status_card = Some((key, card));
             self.status_window.hide(); // redrawn below with the new image
         }
@@ -56,6 +59,17 @@ impl App {
         } else {
             self.status_window.set_image(&card, x, y);
         }
+    }
+
+    /// A potion running low in its own words: how many are left, and the NPC shop the price list says sells it.
+    fn pill_words(&self, pill: Pill) -> Option<String> {
+        let Pill::PotionLow(_) = pill else { return None };
+        let low = self.training.as_ref()?.1.low_potion.clone()?;
+        let shop = shop_price(&self.catalog, &low.name).and_then(|(_, shop)| shop);
+        Some(match shop {
+            Some(shop) => format!("{}: {} left · {shop}", low.name, low.left),
+            None => format!("{}: {} left", low.name, low.left),
+        })
     }
 
     /// The map being played, when the drops panel has nothing to show for it: not found in the map data, or none of

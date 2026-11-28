@@ -137,6 +137,60 @@ impl PotionWatcher {
     }
 }
 
+/// A quickslot potion that fell under the player's number.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LowPotion {
+    /// Grows by one with each notice, so each is shown once.
+    pub seq: u64,
+    pub id: u32,
+    pub name: String,
+    pub left: u32,
+    pub at: f64,
+}
+
+/// Tells when a potion's total in the quickslots falls under a number: once each time it falls under it (it must be
+/// back at the number or over, a purchase or a pickup, to be told again).
+#[derive(Clone, Debug, Default)]
+pub struct LowPotions {
+    threshold: u32,
+    told: HashMap<u32, bool>,
+    last: Option<LowPotion>,
+}
+
+impl LowPotions {
+    /// The number (0: never tell).
+    pub fn set_threshold(&mut self, threshold: u32) {
+        if threshold != self.threshold {
+            self.threshold = threshold;
+            self.told.clear();
+        }
+    }
+
+    /// The last notice.
+    pub fn last(&self) -> Option<&LowPotion> {
+        self.last.as_ref()
+    }
+
+    /// The confirmed totals at `now`; `name` names an id.
+    pub fn check(&mut self, totals: &HashMap<u32, u32>, name: impl Fn(u32) -> String, now: f64) {
+        if self.threshold == 0 {
+            return;
+        }
+        let mut ids: Vec<(&u32, &u32)> = totals.iter().collect();
+        ids.sort();
+        for (&id, &total) in ids {
+            let told = self.told.entry(id).or_default();
+            if total >= self.threshold {
+                *told = false;
+            } else if !*told {
+                *told = true;
+                let seq = self.last.as_ref().map_or(1, |l| l.seq + 1);
+                self.last = Some(LowPotion { seq, id, name: name(id), left: total, at: now });
+            }
+        }
+    }
+}
+
 /// One item's part of the session.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PotionLine {
@@ -173,6 +227,25 @@ impl Potions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_potion_low_is_told_once_each_time_it_falls_under() {
+        let mut low = LowPotions::default();
+        low.set_threshold(20);
+        let name = |_| "Red Potion".to_string();
+        let at = |n: u32| HashMap::from([(2_000_000, n)]);
+        low.check(&at(25), name, 0.0);
+        assert!(low.last().is_none());
+        low.check(&at(19), name, 1.0);
+        low.check(&at(12), name, 2.0);
+        assert_eq!(low.last().map(|l| (l.seq, l.left)), Some((1, 19)), "once while under");
+        low.check(&at(100), name, 3.0);
+        low.check(&at(18), name, 4.0);
+        assert_eq!(low.last().map(|l| (l.seq, l.left)), Some((2, 18)), "again after buying more");
+        low.set_threshold(0);
+        low.check(&at(1), name, 5.0);
+        assert_eq!(low.last().map(|l| l.seq), Some(2), "off");
+    }
 
     #[test]
     fn only_healing_and_buff_items_are_candidates() {

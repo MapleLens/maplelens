@@ -66,6 +66,14 @@ pub fn weekday_name(days: i64) -> &'static str {
     ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][days.rem_euclid(7) as usize]
 }
 
+/// "Nov 28, 14:05" of Unix seconds already shifted to the player's time zone.
+pub fn short_date_time(local_unix: f64) -> String {
+    let seconds = local_unix.floor() as i64;
+    let (_, month, day) = date_from_days(seconds.div_euclid(86_400));
+    let minute = seconds.rem_euclid(86_400) / 60;
+    format!("{} {day}, {:02}:{:02}", month_name(month), minute / 60, minute % 60)
+}
+
 pub fn month_name(month: u32) -> &'static str {
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         [(month.clamp(1, 12) - 1) as usize]

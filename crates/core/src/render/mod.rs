@@ -18,6 +18,7 @@ pub mod settings_view;
 pub mod status_pill;
 pub mod theme;
 pub mod training_card;
+pub mod training_report;
 
 /// A rendered overlay: straight (not premultiplied) RGBA, row-major.
 #[derive(Clone, Debug, PartialEq, Eq)]

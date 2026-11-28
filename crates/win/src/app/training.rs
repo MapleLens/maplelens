@@ -10,7 +10,7 @@ use maplelens_core::geometry::{Point, Rect, scaled};
 use maplelens_core::placement::{fraction_of, place_at, place_beside_bar, place_in_corner};
 use maplelens_core::render::theme;
 use maplelens_core::render::training_card::{
-    Button, Show, Strip, has_content, on_drops_button, render_training_card, strip_width,
+    Button, Show, Strip, has_content, on_drops_button, on_report_button, render_training_card, strip_width,
 };
 use windows::Win32::Foundation::HWND;
 
@@ -49,10 +49,15 @@ impl App {
             Some(cursor) if self.over_drops_button(cursor, scale) => Button::Lit,
             _ => Button::Idle,
         });
+        let report = Some(match game::cursor() {
+            _ if self.report.is_open() => Button::On,
+            Some(cursor) if self.over_report_button(cursor, scale) => Button::Lit,
+            _ => Button::Idle,
+        });
         // The bar from the measured scale, not the rounded one: the strip fills the room to it to the pixel.
         let bar = status_bar(client, measured);
         let width = strip_width((client.w, client.h), bar.w, theme::CARD_SCALE * scale);
-        let show = Show { strip: Some(Strip { drops: button, width, ..Strip::default() }), ..show };
+        let show = Show { strip: Some(Strip { drops: button, report, width, ..Strip::default() }), ..show };
         let now = crate::paths::now_unix();
         // The quest's clock ticks every second even when nothing else changes.
         let key = (training.clone(), show, scale.to_bits(), now as u64);
@@ -92,6 +97,17 @@ impl App {
         let factor = theme::CARD_SCALE * scale;
         let (x, y) = ((cursor.x - card.x) as f32 / factor, (cursor.y - card.y) as f32 / factor);
         self.drops.available() && on_drops_button(card.w as f32 / factor, x, y)
+    }
+
+    /// Is `cursor` on the card's session report button (as last drawn at `scale`)?
+    pub(super) fn over_report_button(&self, cursor: Point, scale: f32) -> bool {
+        let Some(card) = self.training_window.rect().filter(|r| self.training_window.visible() && r.contains(cursor))
+        else {
+            return false;
+        };
+        let factor = theme::CARD_SCALE * scale;
+        let (x, y) = ((cursor.x - card.x) as f32 / factor, (cursor.y - card.y) as f32 / factor);
+        on_report_button(card.w as f32 / factor, self.drops.available(), x, y)
     }
 
     pub(super) fn send_training(&self, command: TrainingCommand) {

@@ -20,11 +20,14 @@ use maplelens_core::render::rank_card::render_rank_card;
 use maplelens_core::render::settings_view::{self, Control, View};
 use maplelens_core::render::status_pill::render_status;
 use maplelens_core::render::training_card::{Button, Show, Strip, render_training_card, strip_width};
+use maplelens_core::render::training_report;
 use maplelens_core::settings::Corner;
 use maplelens_core::shop::ShopStatus;
 use maplelens_core::training::kpq::Run;
+use maplelens_core::training::levels::LevelTime;
+use maplelens_core::training::loot::{Loot, LootItem};
 use maplelens_core::training::potions::{PotionLine, Potions};
-use maplelens_core::training::session::{ExpGraph, MapStat, Session, TrainingView};
+use maplelens_core::training::session::{ExpGraph, MapStat, PotionStat, Session, TrainingView};
 use maplelens_core::training::watcher::Training;
 use maplelens_core::vision::gauge::ExpReading;
 
@@ -228,8 +231,18 @@ fn training(fonts: &Fonts, out: &std::path::Path) -> RgbaImage {
         levels: 2,
         best_minute: 2_480,
         maps: vec![map.clone()],
+        loot: sample_loot(),
+        potions: vec![
+            PotionStat { id: 2_000_002, name: "White Potion".into(), used: 34, picked: 0, cost_each: Some(320.0) },
+            PotionStat { id: 2_000_003, name: "Blue Potion".into(), used: 12, picked: 3, cost_each: Some(200.0) },
+        ],
+        per_minute: (0..62).map(|m| 1_500 + (m * 37 % 900) as u64).collect(),
+        level_ups: vec![1_300.0, 3_100.0],
+        started: 1_795_000_000.0,
+        ended: 1_795_003_725.0,
         ..Session::default()
     };
+    report(fonts, out, &session);
     let exp = TrainingView {
         reading: Some(ExpReading { exp: 12_128, hundredths: 5_999 }),
         live: true,
@@ -289,7 +302,7 @@ fn training(fonts: &Fonts, out: &std::path::Path) -> RgbaImage {
     // The web's box, bare (the page's background shows through): the floating window's default at 1080p and 1200p, its
     // least at 125% (as device pixels), and the page's card panel.
     for (w, h, dpr) in [(302, 302, 1.0), (336, 336, 1.0), (350, 350, 1.25), (330, 266, 1.0)] {
-        let strip = Strip { width: Some(w), height: Some(h), bare: true, drops: None };
+        let strip = Strip { width: Some(w), height: Some(h), bare: true, ..Strip::default() };
         let show = Show { exp: true, quest: false, strip: Some(strip) };
         let card = render_training_card(fonts, &exp_only, show, 0.0, dpr).expect("box");
         save(&card, &out.join(format!("training_web_{w}x{h}.png")));
@@ -325,6 +338,53 @@ fn training(fonts: &Fonts, out: &std::path::Path) -> RgbaImage {
     render_training_card(fonts, &exp_only, with(Some(Button::On)), 0.0, scale).expect("strip")
 }
 
+/// A session's pickups, as the gain messages would add them up.
+fn sample_loot() -> Loot {
+    let item = |name: &str, count: u32, each: Option<f64>, npc: bool| LootItem {
+        name: name.into(),
+        count,
+        tab: "Etc".into(),
+        each,
+        npc,
+    };
+    Loot {
+        mesos: 18_420,
+        kills: 912,
+        party_kills: 0,
+        own_exp: 108_250,
+        party_exp: 0,
+        bonus_exp: 0,
+        items: vec![
+            item("Firewood", 84, Some(40.0), true),
+            item("Leaf", 61, Some(25.0), true),
+            item("Orihalcon Ore", 3, Some(9_500.0), false),
+            item("Diamond Ore", 1, Some(48_000.0), false),
+            item("Tree Branch", 40, None, false),
+            item("Lemon", 5, Some(60.0), false),
+        ],
+    }
+}
+
+/// The session report: a session of the sample, its levels (one first seen part-way), and an older page.
+fn report(fonts: &Fonts, out: &std::path::Path, session: &Session) {
+    let level = |needed: u64, play_s: f64, from_share: f64, ended: f64| LevelTime {
+        character: "Hero".into(),
+        needed,
+        ended,
+        play_s,
+        from_share,
+    };
+    let levels = [level(48_000, 1_300.0, 62.5, 1_795_001_300.0), level(54_900, 1_800.0, 0.0, 1_795_003_100.0)];
+    let all: Vec<&LevelTime> = levels.iter().collect();
+    for (name, live, page, hover) in
+        [("live", true, (14, 14), None), ("past", false, (9, 14), Some(training_report::ReportHit::Older))]
+    {
+        let report =
+            training_report::Report { session, page, live, levels: all.clone(), hover, utc_offset_s: 2.0 * 3_600.0 };
+        save(&training_report::render_report(fonts, &report, 1.5), &out.join(format!("training_report_{name}.png")));
+    }
+}
+
 /// Screens the strip is drawn for: (name, (client width, height, the UI's size against 1:1)), as mscw-render draws them.
 const STRIP_SIZES: &[(&str, (i32, i32, f32))] = &[
     ("1024x768", (1024, 768, 1.0)),
@@ -345,7 +405,8 @@ fn strip_at(show: Show, (w, h, k): (i32, i32, f32), drops: Option<Button>) -> (S
     let scale = maplelens_core::geometry::card_scale(Rect::new(0, 0, w, h), 0.64 * k);
     let bar_w = (800.0 * k).round() as i32;
     let width = strip_width((w, h), bar_w, maplelens_core::render::theme::CARD_SCALE * scale);
-    (Show { strip: Some(Strip { drops, width, ..Strip::default() }), ..show }, scale)
+    let report = Some(Button::Idle);
+    (Show { strip: Some(Strip { drops, report, width, ..Strip::default() }), ..show }, scale)
 }
 
 /// The map drops panel on the sample field, alone and beside the EXP card in a left and a right corner. Sprites and

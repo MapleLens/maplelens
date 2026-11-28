@@ -97,8 +97,13 @@ fn settings_default_roundtrip_and_validation() {
         training_corner: Corner::BottomLeft,
         training_at: Some((0.25, 0.5)),
         drops_at: Some((0.75, 0.0)),
+        potion_low: 40,
+        buff_chime: vec!["Speed Potion".into(), "Warrior Potion".into()],
     };
     assert_eq!(Settings::from_json(&wanted.to_json()), wanted);
+    // A buff the window does not offer, and a number past the slider, are dropped.
+    let odd = Settings::from_json(r#"{"buff_chime": ["Speed Potion", "Mystery Brew"], "potion_low": 5000}"#);
+    assert_eq!((odd.buff_chime, odd.potion_low), (vec!["Speed Potion".to_string()], 0));
     // Invalid fields fall back one by one; unknown ones are ignored.
     let partly = r#"{"launch_at_startup": true, "expand_delay_s": 99, "overlay_enabled": "yes", "toggle_hotkey": -1, "future_option": 1}"#;
     assert_eq!(Settings::from_json(partly), Settings { launch_at_startup: true, ..Settings::default() });

@@ -18,22 +18,31 @@ const AVERAGE: Rgba = theme::with_alpha(theme::TEXT_FAINT, 110);
 const LEVEL_UP: Rgba = theme::with_alpha(theme::BULLET, 110);
 const DASH: f32 = 3.0;
 
-/// The x of a moment `age` seconds ago in `(x, w)`: now at the right edge, `GRAPH_S` ago at the left.
-fn x_of(age: f64, x: f32, w: f32) -> f32 {
-    x + w * (1.0 - (age / GRAPH_S) as f32)
+pub(super) fn draw(cv: &mut Canvas<'_>, area: (f32, f32, f32, f32), graph: &ExpGraph, average: Option<f64>) {
+    let last = graph.rates.len().saturating_sub(1);
+    let points: Vec<(f32, f64)> = (graph.rates.iter().enumerate())
+        .map(|(i, &rate)| (1.0 - ((last - i) as f64 * GRAPH_STEP_S / GRAPH_S) as f32, rate))
+        .collect();
+    let level_ups: Vec<f32> = graph.level_ups.iter().map(|&age| 1.0 - (age / GRAPH_S) as f32).collect();
+    plot(cv, area, &points, &level_ups, average);
 }
 
-pub(super) fn draw(cv: &mut Canvas<'_>, (x, y, w, h): (f32, f32, f32, f32), graph: &ExpGraph, average: Option<f64>) {
-    let top = graph.rates.iter().copied().chain(average).fold(0.0, f64::max) * HEADROOM;
-    if graph.rates.len() < MIN_POINTS || top <= 0.0 {
+/// The line through `points` (where along the width, 0-1, and the rate), its glow, the average dashed, level ups
+/// marked (where along the width), in `(x, y, w, h)`: the strip's graph and the session report's.
+pub fn plot(
+    cv: &mut Canvas<'_>,
+    (x, y, w, h): (f32, f32, f32, f32),
+    points: &[(f32, f64)],
+    level_ups: &[f32],
+    average: Option<f64>,
+) {
+    let top = points.iter().map(|(_, r)| *r).chain(average).fold(0.0, f64::max) * HEADROOM;
+    if points.len() < MIN_POINTS || top <= 0.0 {
         return;
     }
     let level = |rate: f64| y + h - h * (rate / top) as f32;
-    let last = graph.rates.len() - 1;
-    let line: Vec<(f32, f32)> = (graph.rates.iter().enumerate())
-        .map(|(i, &rate)| (x_of((last - i) as f64 * GRAPH_STEP_S, x, w), level(rate)))
-        .collect();
-    let (first, newest) = (line[0], line[last]);
+    let line: Vec<(f32, f32)> = points.iter().map(|&(at, rate)| (x + w * at, level(rate))).collect();
+    let (first, newest) = (line[0], line[line.len() - 1]);
     let mut glow = line.clone();
     glow.extend([(newest.0, y + h), (first.0, y + h)]);
     cv.gradient_polygon(&glow, (y, y + h), &[(0.0, GLOW_TOP), (1.0, GLOW_BOTTOM)]);
@@ -44,7 +53,7 @@ pub(super) fn draw(cv: &mut Canvas<'_>, (x, y, w, h): (f32, f32, f32, f32), grap
             dx += 2.0 * DASH;
         }
     }
-    for lx in graph.level_ups.iter().map(|&age| x_of(age, x, w)).filter(|&lx| lx >= first.0) {
+    for lx in level_ups.iter().map(|&at| x + w * at).filter(|&lx| lx >= first.0) {
         cv.rect(lx - 0.5, y, 1.0, h, LEVEL_UP);
         cv.polygon(&[(lx - 3.0, y), (lx + 3.0, y), (lx, y + 4.0)], theme::BULLET);
     }

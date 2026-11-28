@@ -34,6 +34,8 @@ fn look(pill: Pill) -> Option<(Icon, Rgba, &'static str)> {
         Pill::ExpNumbersHidden => (Icon::Warn, theme::WARN, "Something is over the EXP numbers"),
         Pill::MinimapClosed => (Icon::Warn, theme::WARN, "Open the minimap (top-left)"),
         Pill::NoDrops => (Icon::Dot, GREY, "No drop data for this map"),
+        // Its words name the potion and where to buy it: `render_status_with` takes them.
+        Pill::PotionLow(_) => (Icon::Warn, theme::WARN, "Potions running low"),
     })
 }
 
@@ -92,7 +94,18 @@ fn icon(cv: &mut Canvas<'_>, kind: Icon, x: f32, y: f32, colour: Rgba) {
 
 /// The pill for `status` at the game's UI scale, or None when there is nothing to show.
 pub fn render_status(fonts: &Fonts, status: impl Into<Pill>, ui_scale: f32) -> Option<RgbaImage> {
+    render_status_with(fonts, status, None, ui_scale)
+}
+
+/// The pill for `status` in other words than its own (a potion running low names it).
+pub fn render_status_with(
+    fonts: &Fonts,
+    status: impl Into<Pill>,
+    words: Option<&str>,
+    ui_scale: f32,
+) -> Option<RgbaImage> {
     let (kind, colour, text) = look(status.into())?;
+    let text = words.unwrap_or(text);
     let probe = Canvas::new(fonts, 1.0, 1.0, 1.0);
     let width =
         PAD + ICON + GAP + probe.measure(text, SIZE, true) + GAP + probe.measure(BRAND, SIZE - 1.0, false) + PAD;

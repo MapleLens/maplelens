@@ -127,10 +127,33 @@ impl PixelFont {
         Some(spelt.into_iter().map(|s| s.unwrap_or_else(|| middle.clone())).collect())
     }
 
+    /// Every shape and what it spells.
+    pub fn glyphs(&self) -> impl Iterator<Item = (&[Column], &str)> {
+        self.glyphs.iter().map(|(columns, text)| (columns.as_slice(), text.as_str()))
+    }
+
+    /// One shape for each single letter the table knows (drawing test lines in the font).
+    pub fn shapes(&self) -> HashMap<String, Vec<u32>> {
+        let mut glyphs: Vec<(&Vec<Column>, &String)> =
+            self.glyphs.iter().filter(|(_, t)| t.chars().count() == 1).collect();
+        glyphs.sort();
+        let mut out = HashMap::new();
+        for (columns, text) in glyphs {
+            out.entry(text.clone()).or_insert_with(|| columns.clone());
+        }
+        out
+    }
+
     /// The shapes this table has that `base` lacks (what learning added to it).
     pub fn added_since(&self, base: &PixelFont) -> PixelFont {
         let glyphs =
             self.glyphs.iter().filter(|(k, _)| !base.glyphs.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone()));
+        PixelFont { glyphs: glyphs.collect() }
+    }
+
+    /// Only the shapes standing for one letter (shapes of touching letters learnt from a smudged line say little).
+    pub fn singles(&self) -> PixelFont {
+        let glyphs = self.glyphs.iter().filter(|(_, t)| t.chars().count() == 1).map(|(k, v)| (k.clone(), v.clone()));
         PixelFont { glyphs: glyphs.collect() }
     }
 

@@ -25,6 +25,7 @@ use crate::game;
 use crate::layered::LayeredWindow;
 use crate::maps::service::Status;
 use crate::paths;
+use crate::training::TrainingCommand;
 
 /// Between the EXP strip and the panel, and between the panel and a drop's price card, at the cards' scale 1.
 const GAP: f32 = 6.0;
@@ -61,6 +62,8 @@ pub struct DropsUi {
     open: bool,
     /// The map is a field with monsters: the strip offers the button.
     available: bool,
+    /// The map whose drops' names the training reader has (a cut item name is matched to them).
+    names_sent: Option<u32>,
 }
 
 impl DropsUi {
@@ -80,6 +83,7 @@ impl DropsUi {
             page: None,
             open: false,
             available: false,
+            names_sent: None,
         })
     }
 
@@ -249,6 +253,16 @@ impl App {
             let (items, table) = (&self.drops.items.1, self.drops.book.table_for(info));
             let content = drops::assemble(info, &table, |id| items.get(&id).and_then(|item| item.price));
             self.drops.content = Some((key, content.map(Arc::new)));
+        }
+        if let Some((_, Some(content))) = &self.drops.content
+            && self.drops.names_sent != Some(info.id)
+        {
+            let mut names: Vec<String> =
+                content.mobs.iter().flat_map(|m| m.drops.iter().map(|d| d.name.clone())).collect();
+            names.sort();
+            names.dedup();
+            self.drops.names_sent = Some(info.id);
+            self.send_training(TrainingCommand::DropNames(names));
         }
         self.drops.content.as_ref().and_then(|(_, content)| content.clone())
     }

@@ -654,7 +654,7 @@ fn the_strip_reaches_the_pup_button_and_is_denser_than_the_tall_card() {
 #[test]
 fn the_webs_box_is_filled_by_a_bare_strip() {
     let training = training_after_play();
-    let in_box = |w, h| Strip { width: Some(w), height: Some(h), bare: true, drops: None };
+    let in_box = |w, h| Strip { width: Some(w), height: Some(h), bare: true, ..Strip::default() };
     let show = |w, h| Show { exp: true, quest: false, strip: Some(in_box(w, h)) };
     // The floating window's default at 1080p, its least at 125% (device pixels), the page's card panel.
     for (w, h, dpr) in [(302, 302, 1.0), (350, 350, 1.25), (419, 266, 1.0)] {
@@ -1009,4 +1009,71 @@ fn misreads_of_the_map_name_never_end_the_session() {
     assert_eq!(training.exp.map.as_deref(), Some("East Rocky Mountain III"));
     assert!(training.exp.session.gained > 0);
     assert!(watcher.tracker().history().is_empty());
+}
+
+#[test]
+fn pickups_go_into_the_session_and_net_mesos_come_out() {
+    use maplelens_core::training::pickups::Message;
+    let mut tracker = Tracker::new();
+    let mut t = 0.0;
+    tracker.set_map(Some("Ant Tunnel I".into()), t);
+    tracker.set_potion_cost(2_000_000, 50.0);
+    let totals = |n| std::collections::HashMap::from([(2_000_000, n)]);
+    tracker.observe_potions(t, &totals(100), |_| "Red Potion".into());
+    for step in 0..40 {
+        let exp = 5_000 + step * 100;
+        feed(&mut tracker, &mut t, exp, share(exp));
+    }
+    tracker.observe_potions(t, &totals(90), |_| "Red Potion".into());
+    let worth = |name: &str| (name == "Firewood").then_some((40.0, true));
+    let picked = [
+        Message::Exp { amount: 100, party: false },
+        Message::Mesos(1_200),
+        Message::Item { name: "Firewood".into(), count: 3, tab: "Etc".into(), cut: false },
+    ];
+    tracker.observe_pickups(t, &picked, worth);
+    let session = tracker.view(t, 10.0).session;
+    assert_eq!((session.loot.kills, session.loot.mesos, session.loot.item_count()), (1, 1_200, 3));
+    assert_eq!(session.potion_cost(), 500.0, "10 Red Potions at 50");
+    assert_eq!(session.net(), 1_200.0 + 120.0 - 500.0);
+    assert!(session.net_per_hour().is_some_and(|h| h > 0.0));
+    assert!(!session.per_minute.is_empty() && session.per_minute.iter().sum::<u64>() == session.gained);
+    // Paused, or in a town, nothing counts.
+    tracker.set_paused(true);
+    tracker.observe_pickups(t, &[Message::Mesos(50)], worth);
+    assert_eq!(tracker.view(t, 10.0).session.loot.mesos, 1_200);
+    // Saved and loaded alike.
+    let again = Tracker::from_json(&tracker.to_json());
+    assert_eq!(again.session().loot, tracker.session().loot);
+}
+
+#[test]
+fn a_level_is_timed_from_level_up_to_level_up_per_character() {
+    let mut tracker = Tracker::new();
+    tracker.set_character("Hero");
+    let mut t = 0.0;
+    // First seen at 50%: that level is partial.
+    for step in 0..60 {
+        let exp = 10_000 + step * 200;
+        feed(&mut tracker, &mut t, exp.min(19_900), share(exp.min(19_900)));
+    }
+    // Level up into a level 1.4x bigger, then through all of it.
+    let next = 28_000;
+    let share_next = |exp: u64| (exp * 10_000 / next) as u32;
+    for step in 0..70 {
+        let exp = 100 + step * 400;
+        feed(&mut tracker, &mut t, exp, share_next(exp));
+    }
+    for step in 0..3 {
+        let exp = 200 + step * 100;
+        feed(&mut tracker, &mut t, exp, (exp * 10_000 / 39_000) as u32);
+    }
+    let levels = tracker.level_times();
+    assert_eq!(levels.len(), 2, "{levels:?}");
+    assert!(levels[0].partial() && levels[0].from_share > 45.0);
+    assert!(!levels[1].partial());
+    assert_eq!(levels[1].character, "Hero");
+    assert!(levels[1].play_s > 100.0 && levels[1].estimate_s() == Some(levels[1].play_s));
+    let again = Tracker::from_json(&tracker.to_json());
+    assert_eq!(again.level_times(), levels);
 }

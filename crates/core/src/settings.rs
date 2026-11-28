@@ -43,7 +43,14 @@ pub struct Settings {
     /// None: the corner, and beside the training card). Picking a corner puts both back.
     pub training_at: Option<(f32, f32)>,
     pub drops_at: Option<(f32, f32)>,
+    /// Tell (on the status pill) when a quickslot potion falls under this many; 0 = never.
+    pub potion_low: u32,
+    /// The items whose buff ending plays a chime (names as the item list spells them, from `training::buffs::OFFERED`).
+    pub buff_chime: Vec<String>,
 }
+
+/// The potion notice's number, as the settings window's slider steps it.
+pub const POTION_LOW_RANGE: (u32, u32) = (0, 200);
 
 /// A corner of the game window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -120,6 +127,8 @@ impl Default for Settings {
             training_corner: Corner::default(),
             training_at: None,
             drops_at: None,
+            potion_low: 0,
+            buff_chime: Vec::new(),
         }
     }
 }
@@ -166,6 +175,14 @@ impl Settings {
         if let Some(corner) = raw.get("training_corner").and_then(Value::as_str).and_then(Corner::from_key) {
             settings.training_corner = corner;
         }
+        if let Some(v) = raw.get("potion_low").and_then(Value::as_u64).filter(|&v| v <= u64::from(POTION_LOW_RANGE.1)) {
+            settings.potion_low = v as u32;
+        }
+        if let Some(names) = raw.get("buff_chime").and_then(Value::as_array) {
+            let offered = crate::training::buffs::OFFERED;
+            settings.buff_chime =
+                names.iter().filter_map(Value::as_str).filter(|n| offered.contains(n)).map(str::to_string).collect();
+        }
         // Only a real Discord webhook is kept: anything else typed or pasted is dropped here, not later.
         if let Some(url) = raw.get("discord_webhook").and_then(Value::as_str)
             && let Some(valid) = crate::notify::discord::valid_webhook(url)
@@ -211,6 +228,8 @@ impl Settings {
                 map.insert(key.into(), json!([x, y]));
             }
         }
+        map.insert("potion_low".into(), json!(self.potion_low));
+        map.insert("buff_chime".into(), json!(self.buff_chime));
         map.insert("discord_webhook".into(), json!(self.discord_webhook));
         map.insert("telegram_webhook".into(), json!(self.telegram_webhook));
         map.insert("phone_key".into(), json!(self.phone_key));

@@ -11,7 +11,7 @@ use crate::market::format::format_mesos;
 use crate::render::canvas::{Anchor, Canvas, Ink};
 use crate::render::glance::PAD;
 use crate::render::theme;
-use crate::training::session::TrainingView;
+use crate::training::session::{Session, TrainingView};
 
 /// From this width (design units) the medium layout.
 const MEDIUM: f32 = 200.0;
@@ -45,6 +45,24 @@ struct Lines {
     time: String,
     pace: String,
     level: String,
+    /// "Net +45.2k · +18.1k/h", when the session has pickups or potions with a price; and whether it is a gain.
+    mesos: Option<(String, bool)>,
+}
+
+/// +45.2k, -1.2k: mesos with their sign.
+pub(super) fn signed(amount: f64) -> String {
+    let sign = if amount < 0.0 { "−" } else { "+" };
+    format!("{sign}{}", format_mesos(Some(amount.abs())))
+}
+
+/// The session's net mesos and their rate an hour, when it has any to tell.
+pub(super) fn mesos_line(session: &Session) -> Option<(String, bool)> {
+    if !session.has_mesos() {
+        return None;
+    }
+    let net = session.net();
+    let rate = session.net_per_hour().map(|h| format!(" · {}/h", signed(h))).unwrap_or_default();
+    Some((format!("Net {}{rate}", signed(net)), net >= 0.0))
 }
 
 impl Lines {
@@ -72,6 +90,7 @@ impl Lines {
             time: format!("in {}", clock(session.active_s)),
             pace: pace.join(" · "),
             level,
+            mesos: mesos_line(session),
         }
     }
 }
@@ -118,11 +137,19 @@ fn small(cv: &mut Canvas<'_>, x: f32, y: f32, text: &str, room: f32, colour: the
     put(cv, x, y, &text, Ink::new(SMALL, colour), Anchor::LA)
 }
 
+/// The net mesos line: gold for a gain, red for a loss.
+fn mesos(cv: &mut Canvas<'_>, x: f32, y: f32, lines: &Lines, room: f32) {
+    if let Some((text, gain)) = &lines.mesos {
+        small(cv, x, y, text, room, if *gain { theme::GOLD } else { theme::DOWN });
+    }
+}
+
 fn narrow(cv: &mut Canvas<'_>, lines: &Lines, bottom: f32) {
     let room = cv.width - 2.0 * PAD;
     rate(cv, PAD, TOP, 17.0, &lines.rate);
     small(cv, PAD, TOP + 21.0, &lines.average, room, theme::TEXT_DIM);
     let session = format!("{} {}", lines.total, lines.time);
+    mesos(cv, PAD, bottom - 38.0, lines, room);
     small(cv, PAD, bottom - 25.0, &session, room, theme::TEXT);
     small(cv, PAD, bottom - 12.0, &lines.level, room, theme::TEXT_DIM);
 }
@@ -136,6 +163,7 @@ fn medium(cv: &mut Canvas<'_>, lines: &Lines, bottom: f32) {
     let pace_above = !lines.pace.is_empty() && cv.measure(&both, SMALL, false) <= room;
     let above = if pace_above { both } else { lines.average.clone() };
     small(cv, PAD, TOP + 27.0, &above, room, theme::TEXT_DIM);
+    mesos(cv, PAD, bottom - 23.0, lines, room);
     let y = bottom - 10.0;
     let level_w = small(cv, PAD, y, &lines.level, room, theme::TEXT);
     if !pace_above && !lines.pace.is_empty() {

@@ -6,9 +6,9 @@
 // The floating window is one fixed box for the whole session (it sits in a corner of the screen): whatever it shows
 // shrinks to fit it, and recent items that do not fit are left out.
 
-import { paint } from "./lens.js?v=620e871c45df";
-import { LINGER_MS } from "./cardfeed.js?v=620e871c45df";
-import { RANK_CSS, rankPanel } from "./rankpanel.js?v=620e871c45df";
+import { paint } from "./lens.js?v=c95ddd9140db";
+import { LINGER_MS } from "./cardfeed.js?v=c95ddd9140db";
+import { RANK_CSS, rankPanel } from "./rankpanel.js?v=c95ddd9140db";
 
 function storage(action) {
   try { return action(window.localStorage); } catch { return undefined; } // private windows may refuse
