@@ -91,10 +91,14 @@ impl ShopPage {
     }
 }
 
+/// Prefixed to what the shop key hashes: a hash of a guessable title and name alone could be looked up in a table
+/// made for it; this one would need a table made for MapleLens.
+const SHOP_KEY_SALT: &str = "maplelens-shop-key-v1";
+
 /// `ShopPage::key` of a title and owner.
 pub fn shop_key(title: &str, owner: Option<&str>) -> String {
     use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(format!("{title}\n{}", owner.unwrap_or_default()).as_bytes());
+    let digest = Sha256::digest(format!("{SHOP_KEY_SALT}\n{title}\n{}", owner.unwrap_or_default()).as_bytes());
     digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 

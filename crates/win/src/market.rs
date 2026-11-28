@@ -214,10 +214,22 @@ fn run_relay(
         let Some(id) = install.as_deref() else { continue };
         let body = lock(&relay).uploads.due(id, now);
         if let Some(body) = body {
+            // No Origin header: the relay's CORS is the site's; the app is not a page.
             let answer = net::agent(TIMEOUT_S)
                 .post(&shared::upload_url())
                 .header("Content-Type", "application/json")
                 .send(body.as_str());
+            if let Ok(response) = &answer
+                && response.status() == 429
+            {
+                let wait = response
+                    .headers()
+                    .get("Retry-After")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .unwrap_or(shared::UPLOAD_GAP_S);
+                lock(&relay).uploads.hold(wait, now);
+            }
             report(&mut failures, "upload", answer.map(|r| r.status().as_u16()));
         }
         if prices_at.is_none_or(|at| now - at >= shared::PRICES_EVERY_S) {

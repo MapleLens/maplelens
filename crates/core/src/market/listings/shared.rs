@@ -23,6 +23,20 @@ pub const UPLOAD_GAP_S: f64 = 60.0;
 pub const PRICES_EVERY_S: f64 = 600.0;
 /// An equipment item's price points change slowly; once an hour an item is plenty.
 pub const EQUIP_EVERY_S: f64 = 3600.0;
+/// What the relay accepts (`relay/listings`): anything outside drops the listing there, so it is not sent.
+const ITEM_IDS: std::ops::RangeInclusive<u64> = 1_000_000..=5_999_999;
+const EQUIP_IDS: std::ops::RangeInclusive<u64> = 1_000_000..=1_999_999;
+const PRICES: std::ops::RangeInclusive<u64> = 1..=2_147_483_647;
+const QUANTITIES: std::ops::RangeInclusive<u64> = 1..=32_767;
+const CHANNELS: std::ops::RangeInclusive<u32> = 1..=40;
+const ROOMS: std::ops::RangeInclusive<u32> = 1..=99;
+const STAT_VALUES: std::ops::RangeInclusive<i64> = -999..=9999;
+const STAT_KEYS: [&str; 16] = [
+    "STR", "DEX", "INT", "LUK", "HP", "MP", "WATK", "MATK", "WDEF", "MDEF", "ACC", "AVOID", "SPEED", "JUMP", "SLOTS",
+    "HANDS",
+];
+/// The relay takes listings seen in the last 24 hours: older ones still queued are dropped (a margin for the send).
+const MAX_AGE_S: f64 = 23.0 * 3600.0;
 /// Offers kept as already sent, so a shop looked at for an hour is uploaded once (oldest forgotten first).
 const SENT_KEPT: usize = 20_000;
 
@@ -146,6 +160,18 @@ pub struct Uploads {
     sent: HashSet<String>,
     sent_order: Vec<String>,
     last_sent: Option<f64>,
+    /// The relay said to wait until then (429 with Retry-After).
+    hold_until: Option<f64>,
+}
+
+/// Stats the relay takes: equipment only, known keys, values in range; none left is null.
+fn sendable_stats(item: u64, stats: Option<&Stats>) -> Option<Stats> {
+    let kept: Stats = stats?
+        .iter()
+        .filter(|(k, v)| STAT_KEYS.contains(&k.as_str()) && STAT_VALUES.contains(v))
+        .map(|(k, v)| (k.clone(), *v))
+        .collect();
+    (EQUIP_IDS.contains(&item) && !kept.is_empty()).then_some(kept)
 }
 
 impl Uploads {
@@ -157,8 +183,13 @@ impl Uploads {
         }
         let shop = page.key();
         for listing in &page.listings {
-            let Some(item) = listing.item_id else { continue };
-            let key = format!("{shop}:{item}:{}:{}:{}", listing.price, listing.quantity(), listing.sold);
+            let Some(item) = listing.item_id.filter(|id| ITEM_IDS.contains(id)) else { continue };
+            let (price, quantity) = (listing.each().round() as u64, listing.quantity());
+            if !PRICES.contains(&price) || !QUANTITIES.contains(&quantity) {
+                continue;
+            }
+            let stats = sendable_stats(item, listing.stats.as_ref());
+            let key = format!("{shop}:{item}:{price}:{quantity}:{}:{stats:?}", listing.sold);
             if !self.sent.insert(key.clone()) {
                 continue;
             }
@@ -169,14 +200,14 @@ impl Uploads {
             }
             self.pending.push(json!({
                 "item": item,
-                "price": listing.each().round() as u64,
-                "qty": listing.quantity(),
+                "price": price,
+                "qty": quantity,
                 "sold": listing.sold,
-                "channel": page.channel,
-                "room": page.room,
+                "channel": page.channel.filter(|c| CHANNELS.contains(c)),
+                "room": page.room.filter(|r| ROOMS.contains(r)),
                 "shop": shop,
                 "seen": now.floor() as u64,
-                "stats": listing.stats,
+                "stats": stats,
             }));
         }
     }
@@ -184,7 +215,10 @@ impl Uploads {
     /// The body of the request to send now, if one is due (taken out of the queue: a failed request is not retried,
     /// the listings are seen again on the next look at the shop).
     pub fn due(&mut self, install: &str, now: f64) -> Option<String> {
-        if self.pending.is_empty() || self.last_sent.is_some_and(|t| now - t < UPLOAD_GAP_S) {
+        let waiting =
+            self.last_sent.is_some_and(|t| now - t < UPLOAD_GAP_S) || self.hold_until.is_some_and(|t| now < t);
+        self.pending.retain(|l| l["seen"].as_f64().is_some_and(|seen| now - seen <= MAX_AGE_S));
+        if self.pending.is_empty() || waiting {
             return None;
         }
         let install = valid_install(install)?;
@@ -192,6 +226,11 @@ impl Uploads {
         let listings: Vec<Value> = self.pending.drain(..take).collect();
         self.last_sent = Some(now);
         Some(json!({ "v": 1, "install": install, "listings": listings }).to_string())
+    }
+
+    /// The relay answered 429: nothing more until `retry_after` seconds from now.
+    pub fn hold(&mut self, retry_after: f64, now: f64) {
+        self.hold_until = Some(now + retry_after.clamp(0.0, 3600.0));
     }
 
     pub fn pending(&self) -> usize {
@@ -247,6 +286,43 @@ mod tests {
         uploads.add(&sold, 1010.0);
         assert_eq!(uploads.due(INSTALL, 1030.0), None, "a minute between requests");
         assert!(uploads.due(INSTALL, 1062.0).is_some());
+    }
+
+    #[test]
+    fn only_what_the_relay_accepts_is_sent() {
+        let mut uploads = Uploads::default();
+        let mut shop = page(false);
+        let mut gloves = listing("Work Gloves", Some(1_082_002), 30_000, 1);
+        gloves.stats = Some([("STR".to_string(), 2), ("SHINY".to_string(), 1)].into());
+        let mut pot = listing("Red Potion", Some(2_000_000), 50, 1);
+        pot.stats = Some([("STR".to_string(), 2)].into());
+        let mut bare = listing("Blue Hat", Some(1_002_000), 100, 1);
+        bare.stats = Some(Stats::new());
+        let huge = listing("x", Some(4_000_000), 10, 40_000);
+        let not_an_item = listing("y", Some(9_000_000), 10, 1);
+        shop.listings = vec![gloves, pot, bare, huge, not_an_item];
+        shop.channel = Some(77);
+        uploads.add(&shop, 1000.0);
+        let sent: Value = serde_json::from_str(&uploads.due(INSTALL, 1000.0).unwrap()).unwrap();
+        let listings = sent["listings"].as_array().unwrap();
+        assert_eq!(listings.len(), 3, "too many items and an id out of range are left out");
+        assert_eq!(listings[0]["stats"], json!({"STR": 2}), "unknown keys dropped");
+        assert!(listings[1]["stats"].is_null(), "stats only on equipment");
+        assert!(listings[2]["stats"].is_null(), "no stats is null");
+        assert!(listings[0]["channel"].is_null(), "a channel out of range is unknown");
+    }
+
+    #[test]
+    fn a_429_holds_and_stale_listings_are_dropped() {
+        let mut uploads = Uploads::default();
+        uploads.add(&page(false), 0.0);
+        uploads.hold(120.0, 0.0);
+        assert_eq!(uploads.due(INSTALL, 60.0), None);
+        assert!(uploads.due(INSTALL, 121.0).is_some());
+        let mut uploads = Uploads::default();
+        uploads.add(&page(false), 0.0);
+        assert_eq!(uploads.due(INSTALL, 24.0 * 3600.0), None, "a day old: the relay would drop it");
+        assert_eq!(uploads.pending(), 0);
     }
 
     #[test]

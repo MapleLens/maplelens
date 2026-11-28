@@ -653,7 +653,9 @@ those offsets. Everything after it is built and tested on hand-written pages. `-
   is not fetched, and `GET /v1/equip/<id>` (`shared::parse_equip`) is not asked.
 - **Relay** (`shared`, the `listings-relay` thread): `POST /v1/listings` at most a minute apart, 200 a request, each
   offer once; `GET /v1/prices` every 10 minutes, and only once a shop was seen this run. What goes: item id, price
-  each, quantity, sold, channel/room, seen, stats, the shop as 16 hex of SHA-256(title, a line feed, owner). Never a
+  each, quantity, sold, channel/room, seen, stats, the shop as 16 hex of SHA-256 over a fixed MapleLens prefix, the title and owner. Only what `relay/listings` accepts
+  is sent (ids, prices, quantities, channel 1-40, room 1-99 in range; stats on equipment only, its 16 keys, empty is
+  null; queued over 23 h is dropped); a 429 holds uploads for its `Retry-After`; no Origin header. Never a
   name, the title, or the player's own store. The install id is 16 random bytes in `install_id`. Setting
   `market.share_listings`, on by default, said in the settings window and on the privacy page. The relay is `relay/listings`
   (built apart, against the same fixed API); while it is down the client fails quietly (one log line).
