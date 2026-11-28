@@ -14,7 +14,7 @@ use crate::render::theme::with_alpha;
 use crate::settings::{Corner, EXPAND_DELAY_RANGE_S, Settings, delay_text};
 
 /// Size in design units (device pixels at 96 DPI).
-pub const SIZE: (f32, f32) = (380.0, 700.0);
+pub const SIZE: (f32, f32) = (380.0, 750.0);
 const LABEL_W: f32 = 80.0;
 const VALUE_X: f32 = PAD + LABEL_W + 4.0;
 const VALUE_W: f32 = SIZE.0 - PAD - VALUE_X;
@@ -51,7 +51,10 @@ const MINI_MAP: (f32, f32) = (17.0, 12.0);
 /// Its status bar's share of the width: narrower than the game's (~0.42) so the bottom cards stay clear of it, as
 /// they do in the game, where the cards are narrower.
 const PICKER_BAR_SHARE: f32 = 0.34;
-const UPDATES_Y: f32 = TRAINING_Y + TRAINING_H + 24.0;
+/// Other players' shops: badges and deal pop-ups, and sharing the listings read.
+const MARKET_Y: f32 = TRAINING_Y + TRAINING_H + 24.0;
+const MARKET_SWITCH_W: f32 = 128.0;
+const UPDATES_Y: f32 = MARKET_Y + ROW_H + 24.0;
 const NOTIFY_Y: f32 = UPDATES_Y + ROW_H + 5.0;
 const NOTIFY_STORE_Y: f32 = NOTIFY_Y + ROW_H + 5.0;
 const WEBHOOK_Y: f32 = NOTIFY_STORE_Y + ROW_H + 5.0;
@@ -78,6 +81,10 @@ pub enum Control {
     TrainingExp,
     /// Put the training card in this corner of the game.
     Corner(Corner),
+    /// Badges beside shop listings, and good deals popping up.
+    MarketBadges,
+    /// Upload the listings read and read the shared figures back.
+    ShareListings,
     AutoUpdate,
     /// Tell about sold items.
     NotifySales,
@@ -109,7 +116,7 @@ pub enum Control {
 
 impl Control {
     /// Tab order.
-    pub const ORDER: [Self; 25] = [
+    pub const ORDER: [Self; 27] = [
         Self::Overlay,
         Self::StatusBar,
         Self::Startup,
@@ -121,6 +128,8 @@ impl Control {
         Self::Corner(Corner::TopRight),
         Self::Corner(Corner::BottomLeft),
         Self::Corner(Corner::BottomRight),
+        Self::MarketBadges,
+        Self::ShareListings,
         Self::AutoUpdate,
         Self::NotifySales,
         Self::NotifyStore,
@@ -159,6 +168,11 @@ impl Control {
             Self::Corner(corner) => {
                 let (x, y, w, h) = corner_card(corner);
                 (x - CORNER_REACH, y - CORNER_REACH, w + 2.0 * CORNER_REACH, h + 2.0 * CORNER_REACH)
+            }
+            Self::MarketBadges => (VALUE_X + 2.0, MARKET_Y + 1.0, MARKET_SWITCH_W, ROW_H - 2.0),
+            Self::ShareListings => {
+                let x = VALUE_X + 6.0 + MARKET_SWITCH_W;
+                (x, MARKET_Y + 1.0, SIZE.0 - PAD - 2.0 - x, ROW_H - 2.0)
             }
             Self::AutoUpdate => row(UPDATES_Y),
             Self::NotifySales => row(NOTIFY_Y),
@@ -308,6 +322,7 @@ pub fn render(fonts: &Fonts, view: &View<'_>, factor: f32) -> RgbaImage {
     hotkey(&mut cv, view);
     delay(&mut cv, view);
     training(&mut cv, view);
+    market(&mut cv, view);
     webhook(&mut cv, view);
     telegram_bot(&mut cv, view);
     phone_rows(&mut cv, view);
@@ -408,6 +423,17 @@ fn training(cv: &mut Canvas<'_>, view: &View<'_>) {
         Ink::new(NOTE_SIZE, INK_DIM),
         Anchor::LS,
     );
+}
+
+/// Other players' shops: the badges and deal pop-ups, and sharing what is read (never a name).
+fn market(cv: &mut Canvas<'_>, view: &View<'_>) {
+    let s = &view.settings.market;
+    let area = (VALUE_X, MARKET_Y, VALUE_W, ROW_H);
+    gamewin::pill(cv, (PAD, MARKET_Y, LABEL_W, ROW_H), "SHOPS", 11.0);
+    field(cv, area, false, false);
+    switch(cv, view, Control::MarketBadges, s.badges, "Badges & deals");
+    switch(cv, view, Control::ShareListings, s.share_listings, "Share listings");
+    note(cv, area, "Shared: items and prices only, never names (see Privacy)");
 }
 
 /// A check box and its label in the training block.

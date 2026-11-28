@@ -15,12 +15,14 @@ use maplelens_core::image::{RgbImage, encode_png};
 use maplelens_core::market::catalog::Catalog;
 use maplelens_core::notify::announce::Announcer;
 use maplelens_core::settings::Settings;
+use maplelens_core::shop::buttons::StoreState;
 use maplelens_core::shop::watcher::{ReadText, ShopWatcher};
 use maplelens_core::shop::{ShopContext, ShopEvent, ShopStatus};
 use maplelens_core::vision::Mask;
 use maplelens_core::vision::hud::find_bar;
 use windows::Win32::Foundation::HWND;
 
+use crate::market::MarketWatch;
 use crate::notify::Notifier;
 use crate::phone::SharedBook;
 use crate::{game, ocr, paths, wgc};
@@ -36,6 +38,9 @@ const NO_GAME_RETRY_S: f64 = 2.0;
 const OCR_CACHE: usize = 256;
 const EVENTS_LOG: &str = "shop_events.log";
 const EVIDENCE_DIR: &str = "shop_live";
+/// `--debug` keeps a capture of each new shop window seen here: other players' stores have no fixtures yet, and the
+/// listing rows (`shop::listing_rows`) are measured on these.
+const SHOPS_DIR: &str = "shops";
 
 /// What the UI needs for the pill: the watched game window (as a raw handle, which can cross threads) and the
 /// watcher's status.
@@ -55,6 +60,8 @@ pub struct Emit {
     announcer: std::sync::Mutex<Announcer>,
     /// What the paired phones' Store tab shows, uploaded by the phone thread.
     book: Option<SharedBook>,
+    /// The market badges, deals and alerts (other players' stores).
+    market: Option<std::sync::Mutex<MarketWatch>>,
 }
 
 impl Emit {
@@ -65,12 +72,39 @@ impl Emit {
             notifier,
             announcer: std::sync::Mutex::default(),
             book: None,
+            market: None,
         }
     }
 
     /// Keep the phones' store book from every look.
     pub fn with_book(self, book: SharedBook) -> Self {
         Self { book: Some(book), ..self }
+    }
+
+    /// Follow shop windows' listings for the market badges.
+    pub fn with_market(self, market: MarketWatch) -> Self {
+        Self { market: Some(std::sync::Mutex::new(market)), ..self }
+    }
+
+    /// The shop window's listings to the market; with `--debug`, a capture of each shop window newly seen (`seen`:
+    /// the state the last look saw).
+    fn listings(&self, watcher: &ShopWatcher, frame: &RgbImage, hwnd: isize, seen: &mut Option<StoreState>) {
+        let state = watcher.store_state().filter(|s| *s != StoreState::Unknown);
+        if state != *seen {
+            *seen = state;
+            if let (Some(state), Some(dir)) = (state, &self.debug_dir) {
+                let dir = dir.join(SHOPS_DIR);
+                if std::fs::create_dir_all(&dir).is_ok() {
+                    let name = format!("{}_{state:?}.png", crate::log::timestamp())
+                        .replace(|c: char| !c.is_ascii_alphanumeric() && c != '.', "_");
+                    let _ = std::fs::write(dir.join(name), encode_png(frame));
+                }
+            }
+        }
+        if let Some(market) = &self.market {
+            let read = watcher.listing_page(frame);
+            market.lock().unwrap_or_else(std::sync::PoisonError::into_inner).look(read, hwnd);
+        }
     }
 
     /// One look's status, owner, balance and events into the store book, saved when they changed it.
@@ -182,6 +216,7 @@ pub fn run(ui: Arc<UiScale>, updates: Option<Sender<ShopUpdate>>, emit: Emit, ca
     let mut source: Option<Source> = None;
     let mut last = ShopUpdate { hwnd: 0, status: ShopStatus::Hidden };
     let mut last_look = String::new();
+    let mut shop_seen = None;
     loop {
         let delay = match game::find_game_window() {
             None => {
@@ -213,6 +248,7 @@ pub fn run(ui: Arc<UiScale>, updates: Option<Sender<ShopUpdate>>, emit: Emit, ca
                     }
                     emit.notify(&events, &watcher.context());
                     emit.record(watcher.status(), &watcher.context(), &events);
+                    emit.listings(&watcher, &frame, hwnd.0 as isize, &mut shop_seen);
                 }
                 if watcher.sees_shop() { POLL_S } else { IDLE_POLL_S }
             }

@@ -1,6 +1,7 @@
 //! The drawn settings window driven by window messages (as Windows would send them; no real input is made):
 //! every control reports what the app needs.
 
+use maplelens_core::market::listings::settings::MarketSettings;
 use maplelens_core::render::settings_view::Control;
 use maplelens_core::settings::{Corner, EXPAND_DELAY_RANGE_S, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -65,6 +66,14 @@ fn check_boxes_flip_their_setting() {
         (Control::NotifySales, Settings { notify_sales: !defaults.notify_sales, ..defaults.clone() }),
         (Control::NotifyStore, Settings { notify_store: !defaults.notify_store, ..defaults.clone() }),
         (Control::TrainingExp, Settings { training_card: !defaults.training_card, ..defaults.clone() }),
+        (Control::MarketBadges, {
+            let market = MarketSettings { badges: false, deal_popups: false, ..defaults.market.clone() };
+            Settings { market, ..defaults.clone() }
+        }),
+        (Control::ShareListings, {
+            let market = MarketSettings { share_listings: false, ..defaults.market.clone() };
+            Settings { market, ..defaults.clone() }
+        }),
     ] {
         window.sync(defaults.clone());
         click(hwnd, control);

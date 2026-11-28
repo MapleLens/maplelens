@@ -265,6 +265,19 @@ impl ShopWatcher {
         &self.look
     }
 
+    /// The store state the last looks agreed on (None: no shop window).
+    pub fn store_state(&self) -> Option<StoreState> {
+        self.state
+    }
+
+    /// The shop window's listing rows, for the market badges (`shop::listing_rows`): someone else's store, or ours.
+    pub fn listing_page(&self, frame: &RgbImage) -> Option<crate::market::listings::follow::PageRead> {
+        let located = self.located?;
+        let state = self.state.filter(|s| *s != StoreState::Unknown)?;
+        let view = View { frame, scale: located.scale };
+        super::listing_rows::read_page(&view, located.anchors.enter?, state)
+    }
+
     /// The UI scale the shop window is drawn at, measured off it (None while it is not on screen).
     pub fn scale(&self) -> Option<f32> {
         self.located.map(|l| l.scale)

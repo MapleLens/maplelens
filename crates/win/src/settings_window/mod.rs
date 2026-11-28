@@ -237,6 +237,12 @@ impl State {
             Control::NotifySales => s.notify_sales = !s.notify_sales,
             Control::NotifyStore => s.notify_store = !s.notify_store,
             Control::TrainingExp => s.training_card = !s.training_card,
+            // One switch for both: a badge says a deal, the pop-up says it once more.
+            Control::MarketBadges => {
+                let on = !s.market.badges;
+                (s.market.badges, s.market.deal_popups) = (on, on);
+            }
+            Control::ShareListings => s.market.share_listings = !s.market.share_listings,
             // A corner also puts back cards the player dragged.
             Control::Corner(corner)
                 if s.training_corner == corner && s.training_at.is_none() && s.drops_at.is_none() =>

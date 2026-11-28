@@ -46,3 +46,65 @@ fn a_deal_card_draws() {
     assert_eq!((card.width, card.height), (330, 111));
     assert!(card.alpha_bbox().is_some());
 }
+
+/// A shop window read twice alike, through everything the app does with it: badges, a deal, an alert, an upload.
+#[test]
+fn a_shop_page_flows_to_badges_deals_alerts_and_the_relay() {
+    use maplelens_core::market::catalog::Catalog;
+    use maplelens_core::market::listings::alerts::Alerts;
+    use maplelens_core::market::listings::deals::DealsLog;
+    use maplelens_core::market::listings::follow::{ListingFollower, PageRead};
+    use maplelens_core::market::listings::parse::RowRead;
+    use maplelens_core::market::listings::settings::MarketSettings;
+    use maplelens_core::market::listings::shared::Uploads;
+    use maplelens_core::market::listings::verdict::{Market, judge};
+    use maplelens_core::market::models::Item;
+
+    let item = |name: &str, id: &str, price: f64| Item { item_id: id.into(), price: Some(price), ..Item::named(name) };
+    let catalog = Catalog::new(
+        [item("Power Elixir", "basil:02000005", 6000.0), item("Work Gloves", "basil:01082002", 30_000.0)],
+        None,
+    );
+    let row = |name: &str, price: &str, quantity: &str, y: i32| RowRead {
+        name: name.into(),
+        price: price.into(),
+        quantity: quantity.into(),
+        area: Rect::new(300, y, 280, 32),
+        ..RowRead::default()
+    };
+    let read = PageRead {
+        title: "Elixirs cheap".into(),
+        owner: Some("ShopOwner".into()),
+        rows: vec![row("Power Elixir", "4,000", "5 x 10", 200), row("Work Gloves", "25,000", "1", 234)],
+        complete: true,
+        ..PageRead::default()
+    };
+    let mut follower = ListingFollower::default();
+    assert!(follower.update(Some(read.clone()), Some(&catalog)).is_none());
+    let page = follower.update(Some(read), Some(&catalog)).cloned().expect("two looks agree");
+    let judged: Vec<_> = page
+        .listings
+        .iter()
+        .map(|l| {
+            let found = l.item_id.and_then(|id| catalog.by_id(id));
+            (l.clone(), judge(l, &Market { item: found.as_deref(), ..Market::default() }, page.own))
+        })
+        .collect();
+    let words: Vec<_> = judged.iter().map(|(_, j)| j.verdict).collect();
+    assert_eq!(words, [Verdict::GreatDeal, Verdict::CheckStats]);
+
+    let settings = MarketSettings::default();
+    let deals = DealsLog::default().record(&page, &judged, &settings.rules(), 1000.0);
+    assert_eq!(deals.len(), 1);
+    assert_eq!((deals[0].quantity, deals[0].profit), (50, 50.0 * (6000.0 - 400.0)));
+
+    let mut alerts = Alerts::default();
+    alerts.star(2_000_005, "Power Elixir", 500);
+    assert_eq!(alerts.check_page(&page).len(), 1);
+
+    let mut uploads = Uploads::default();
+    uploads.add(&page, 1000.0);
+    let body = uploads.due("0123456789abcdef0123456789abcdef", 1000.0).unwrap();
+    assert!(!body.contains("ShopOwner") && !body.contains("Elixirs cheap"), "no names, no title: {body}");
+    assert!(body.contains(r#""price":400"#), "each, not the bundle: {body}");
+}

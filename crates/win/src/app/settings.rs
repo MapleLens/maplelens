@@ -34,6 +34,9 @@ impl App {
         if new.phone_key != old.phone_key {
             self.phone.set_key(&new.phone_key);
         }
+        if new.market != old.market {
+            self.market.configure(&new.market);
+        }
         if new.notify() != old.notify() {
             self.notifier.configure(new.notify());
         }

@@ -11,6 +11,7 @@ pub mod chatlog;
 mod held;
 pub mod layout;
 pub mod lines;
+pub mod listing_rows;
 pub mod markers;
 pub mod names;
 pub mod observation;
