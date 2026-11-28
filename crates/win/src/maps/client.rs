@@ -37,6 +37,11 @@ fn ours(api: &str, id: u32) -> u32 {
 }
 
 fn get(api: &str, path: &str) -> Result<Vec<u8>, NetError> {
+    get_from(api, path)
+}
+
+/// `path` of one of maplestory.io's data sets (`config::MAP_API`, `config::QUEST_API`), asked again on a server error.
+pub fn get_from(api: &str, path: &str) -> Result<Vec<u8>, NetError> {
     let mut last = NetError(String::new());
     for attempt in 1..=ATTEMPTS {
         match get_once(api, path) {

@@ -15,6 +15,7 @@ pub mod notify;
 pub mod pill;
 pub mod pipeline;
 pub mod placement;
+pub mod quest;
 pub mod ranking;
 pub mod render;
 pub mod scale_vote;

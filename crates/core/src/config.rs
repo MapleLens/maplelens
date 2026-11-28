@@ -165,3 +165,17 @@ pub const MAP_STALE_S: f64 = 2.0;
 pub const MAP_FORGET_S: f64 = 0.6;
 /// A reading that matched no map is ignored this long (OCR then tries other readings).
 pub const MAP_REJECT_S: f64 = 10.0;
+
+// --- Quest helper: beside the quest window (maplestory.io's MapleStory Classic World data, meowdb.com drops) ---
+/// Quests, monsters, items and every map's spawns. The Classic World data numbers them as the game and meowdb.com
+/// do; GMS v40 (the map helper's) numbers monsters differently (its Snail is 100100, Classic's 2).
+pub const QUEST_API: &str = ITEM_API;
+/// meowdb.com's MapleStory Classic pages, for drop tables (maplestory.io has none). Read on demand, only for the
+/// quest the player has open, until meowdb.com's permission says otherwise.
+pub const MEOWDB: &str = "https://meowdb.com/msclassic";
+/// One meowdb.com request at a time, this far apart: a person reading the pages, not a crawler.
+pub const MEOWDB_GAP_S: f64 = 1.0;
+/// Quests, spawns and drop tables change with game patches only.
+pub const QUEST_DATA_MAX_AGE_S: f64 = 7.0 * 24.0 * 3600.0;
+/// Hunting maps listed per monster.
+pub const QUEST_SPOTS: usize = 2;

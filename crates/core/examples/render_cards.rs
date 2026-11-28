@@ -9,6 +9,7 @@ use maplelens_core::market::sample::sample_items;
 use maplelens_core::market::time::parse_iso;
 use maplelens_core::notify::pairing::{Pairing, QR_SHOWN_S, Reply};
 use maplelens_core::pill::Pill;
+use maplelens_core::quest::sample::{sample_guide, sample_loading};
 use maplelens_core::ranking::{Rank, RankResult, Status};
 use maplelens_core::render::RgbaImage;
 use maplelens_core::render::canvas::Canvas;
@@ -16,6 +17,7 @@ use maplelens_core::render::card::{CardSpec, Heading, render_card, render_named_
 use maplelens_core::render::drops_card::{Hit, PanelState, colour, render_drops_card};
 use maplelens_core::render::font::Fonts;
 use maplelens_core::render::map_card::{render_loading_card, render_map_card};
+use maplelens_core::render::quest_card::render_quest_card;
 use maplelens_core::render::rank_card::render_rank_card;
 use maplelens_core::render::settings_view::{self, Control, View};
 use maplelens_core::render::status_pill::render_status;
@@ -111,6 +113,8 @@ fn main() {
     save(&render_map_card(&fonts, &map, &|_, _| None, 1.0, None), &out.join("map_card.png"));
     save(&render_loading_card(&fonts, &map.name, 3, false, 1.0), &out.join("map_loading.png"));
     save(&render_loading_card(&fonts, &map.name, 0, true, 1.0), &out.join("map_failed.png"));
+    save(&render_quest_card(&fonts, &sample_guide(), 1.0), &out.join("quest_card.png"));
+    save(&render_quest_card(&fonts, &sample_loading(), 1.0), &out.join("quest_loading.png"));
 
     let view = View {
         version: "0.2.0",

@@ -14,6 +14,8 @@ cargo doc --workspace --no-deps                 # docs must build without warnin
 cargo deny check                                # advisories, licences, sources (deny.toml)
 cargo +1.88 check --workspace --all-targets     # the minimum Rust version still builds
 cargo run -p maplelens -- --debug               # the Windows app; writes maplelens.log, saves captures to debug\
+cargo run -p maplelens -- --quest "Jane and the Mushroom" OUT.png   # the quest helper's panel from live data
+cargo test -p maplelens live_quest -- --ignored --nocapture        # the quest lookup against maplestory.io and meowdb.com
 ./scripts/build-web.ps1                         # rebuild docs/app/pkg (commit it) after changing core or web
 ./scripts/build-installer.ps1                   # maplelens-vX.Y.Z-setup.exe (Inno Setup 7, or 6.6+) around target/release/maplelens.exe
 ./scripts/test-installer.ps1 SETUP.exe          # silent install into a scratch folder, checks, uninstall (CI runs it)
@@ -133,6 +135,8 @@ crates/core/src/          platform-free; everything here is unit-testable
                           no-mouse search), InfoDetector, MapScanner (map.rs)
   mapinfo/                map helper data: models, resolve (OCR title -> map), vote (settles noisy reads), data
                           (maplestory.io JSON and the disk cache format, shared with 0.1.x)
+  quest/                  quest helper data: data (maplestory.io Classic World JSON), book (read title -> quest),
+                          spawns (best maps per monster), drops (meowdb.com), guide (what the panel says), sample
   shop/                   Store Permit watcher: markers (the button pair and the Sold Items close box, by colour, and
                           the UI scale), layout (anchors, offsets, View: reference pixels read off the frame as
                           captured), buttons (whose store, open?), lines (column-ink text compare), soldlist,
@@ -155,6 +159,7 @@ crates/win/src/           the Windows app (only this crate talks to Win32)
                           log.rs, paths.rs, icon.rs, screenshot.rs
   maps/                   map helper: scanner thread, maplestory.io client, sprite and map caches, lookup service;
                           app/map.rs: the card. ocr.rs also reads whole lines with positions (CachedLines)
+  quests/                 quest helper: maplestory.io and meowdb.com client, disk cache, lookup service, `--quest`
   phone.rs                the phone pairing's relay requests (a thread); app/phone.rs: its presses and answers
   shop.rs, wgc.rs         the shop watcher thread (and `--shop`), fed by Windows Graphics Capture; app/status.rs:
                           the status pill
