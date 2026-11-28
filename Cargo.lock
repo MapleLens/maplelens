@@ -347,6 +347,7 @@ dependencies = [
  "qrcode",
  "serde",
  "serde_json",
+ "sha2",
  "tiny-skia",
 ]
 

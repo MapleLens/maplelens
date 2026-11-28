@@ -219,6 +219,8 @@ pub struct Catalog {
     pub generated_at: Option<String>,
     by_key: HashMap<String, Arc<Item>>,
     keys: Vec<String>,
+    /// The game's item id of every item kept (a shop row's icon names its item by id).
+    by_id: HashMap<u64, Arc<Item>>,
 }
 
 impl Catalog {
@@ -239,7 +241,13 @@ impl Catalog {
                 }
             }
         }
-        Self { generated_at, by_key, keys }
+        let by_id = by_key.values().filter_map(|item| Some((item.game_id()?, Arc::clone(item)))).collect();
+        Self { generated_at, by_key, keys, by_id }
+    }
+
+    /// The item with the game's item id `id`.
+    pub fn by_id(&self, id: u64) -> Option<Arc<Item>> {
+        self.by_id.get(&id).cloned()
     }
 
     pub fn len(&self) -> usize {
