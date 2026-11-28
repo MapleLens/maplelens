@@ -2,6 +2,8 @@
 
 mod drops;
 mod follow;
+mod guide;
+mod guide_view;
 mod map;
 mod phone;
 mod pointer;
@@ -132,6 +134,8 @@ pub struct App {
     training_card: TrainingCard,
     /// The map drops panel beside the training card, and a hovered drop's price card.
     drops: drops::DropsUi,
+    /// The map guide beside them: the map's rating, better maps, the route, boss timers.
+    guide: guide::GuideUi,
     /// The pointer drawn over those cards, and their presses and drags.
     pointer: pointer::PointerUi,
     /// The game's UI scale as the hover thread measured it off the status bar.
@@ -260,6 +264,7 @@ impl App {
             training_window: LayeredWindow::new()?,
             training_card: None,
             drops: drops::DropsUi::new()?,
+            guide: guide::GuideUi::new(debug)?,
             pointer: pointer::PointerUi::new()?,
             ui: app_ui,
             confirmed: None,
@@ -399,6 +404,10 @@ impl App {
         // After the training card: the panel goes beside it, where it was just put.
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_drops())).is_err() {
             crate::error!("map drops tick failed");
+        }
+        // After the panel: the guide goes beside it when both are open.
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_guide())).is_err() {
+            crate::error!("map guide tick failed");
         }
         while let Ok(catalog) = self.catalog_updates.try_recv() {
             let catalog = Arc::new(catalog);

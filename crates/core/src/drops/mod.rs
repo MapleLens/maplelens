@@ -307,11 +307,11 @@ mod tests {
     use crate::mapinfo::Mob;
 
     fn mob(id: u32, name: &str, level: u32, count: u32) -> Mob {
-        Mob { id, name: name.into(), level, exp: 10, hp: 50, count }
+        Mob { id, name: name.into(), level, exp: 10, hp: 50, count, ..Mob::default() }
     }
 
     fn field(mobs: Vec<Mob>) -> MapInfo {
-        MapInfo { id: 1, name: "Field".into(), street: "Road".into(), is_town: false, mobs, npcs: Vec::new() }
+        MapInfo { id: 1, name: "Field".into(), street: "Road".into(), mobs, ..MapInfo::default() }
     }
 
     #[test]

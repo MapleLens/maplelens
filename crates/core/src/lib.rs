@@ -7,6 +7,7 @@
 pub mod config;
 pub mod drops;
 pub mod geometry;
+pub mod guide;
 pub mod hotkey;
 pub mod image;
 pub mod mapinfo;
@@ -17,6 +18,7 @@ pub mod pipeline;
 pub mod placement;
 pub mod ranking;
 pub mod render;
+pub mod route;
 pub mod scale_vote;
 pub mod settings;
 pub mod shop;

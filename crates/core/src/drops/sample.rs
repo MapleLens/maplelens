@@ -6,7 +6,15 @@ use super::{Drop, DropTable, Listed, meowdb};
 use crate::mapinfo::{MapInfo, Mob};
 
 pub fn map() -> MapInfo {
-    let mob = |id, name: &str, level, count| Mob { id, name: name.into(), level, exp: level as u64 * 3, hp: 80, count };
+    let mob = |id, name: &str, level, count| Mob {
+        id,
+        name: name.into(),
+        level,
+        exp: level as u64 * 3,
+        hp: 80,
+        count,
+        ..Mob::default()
+    };
     MapInfo {
         id: 104_040_001,
         name: "Henesys Hunting Ground II".into(),
@@ -14,6 +22,7 @@ pub fn map() -> MapInfo {
         is_town: false,
         mobs: vec![mob(1_210_102, "Orange Mushroom", 8, 12), mob(210_100, "Slime", 6, 8), mob(130_100, "Stump", 4, 5)],
         npcs: Vec::new(),
+        ..MapInfo::default()
     }
 }
 

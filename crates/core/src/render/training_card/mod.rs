@@ -9,7 +9,8 @@ mod layout;
 mod strip;
 
 pub use strip::{
-    FALLBACK_WIDTH, MAX_STRIP_WIDTH, MIN_STRIP_WIDTH, STRIP_HEIGHT, drops_button, on_drops_button, strip_width,
+    FALLBACK_WIDTH, MAX_STRIP_WIDTH, MIN_STRIP_WIDTH, STRIP_HEIGHT, drops_button, guide_button, on_drops_button,
+    on_guide_button, strip_width,
 };
 
 use super::RgbaImage;
@@ -50,6 +51,8 @@ pub struct Show {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Strip {
     pub drops: Option<Button>,
+    /// The map guide's button (None: not offered).
+    pub guide: Option<Button>,
     pub width: Option<u32>,
     /// Its height in pixels (the web's box); None: level with the quickslots (`STRIP_HEIGHT`).
     pub height: Option<u32>,

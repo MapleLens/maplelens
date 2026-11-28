@@ -39,6 +39,7 @@ type Cursor = (Arc<RgbaImage>, (f32, f32));
 pub enum Card {
     Training,
     Drops,
+    Guide,
 }
 
 struct Press {
@@ -47,6 +48,10 @@ struct Press {
     hit: Option<Hit>,
     /// Pressed on the EXP strip's drops button.
     button: bool,
+    /// What was under the pointer on the map guide.
+    guide: Option<maplelens_core::render::guide_card::Hit>,
+    /// Pressed on the EXP strip's map guide button.
+    guide_button: bool,
     at: Point,
     /// The card's top-left when pressed.
     origin: (i32, i32),
@@ -105,17 +110,21 @@ impl App {
         let was_down = std::mem::replace(&mut self.pointer.down, down);
         let training = self.training_window.rect().filter(|_| self.training_window.visible());
         let panel = self.drops.panel_rect();
+        let guide = self.guide.rect();
         match (was_down, down) {
             (false, true) => {
-                let card = match (panel, training) {
-                    (Some(rect), _) if rect.contains(cursor) => Some((Card::Drops, rect)),
-                    (_, Some(rect)) if rect.contains(cursor) => Some((Card::Training, rect)),
+                let card = match (guide, panel, training) {
+                    (Some(rect), ..) if rect.contains(cursor) => Some((Card::Guide, rect)),
+                    (_, Some(rect), _) if rect.contains(cursor) => Some((Card::Drops, rect)),
+                    (.., Some(rect)) if rect.contains(cursor) => Some((Card::Training, rect)),
                     _ => None,
                 };
                 self.pointer.press = card.map(|(card, rect)| Press {
                     card,
                     hit: (card == Card::Drops).then(|| self.drops.hit_at(cursor)).flatten(),
                     button: card == Card::Training && self.over_drops_button(cursor, cards),
+                    guide: (card == Card::Guide).then(|| self.guide.hit_at(cursor, cards)).flatten(),
+                    guide_button: card == Card::Training && self.over_guide_button(cursor, cards),
                     at: cursor,
                     origin: (rect.x, rect.y),
                     dragging: false,
@@ -133,7 +142,7 @@ impl App {
             (true, false) => self.let_go(cursor, client, cards),
             (false, false) => {}
         }
-        let over = [training, panel, self.drops.price_rect()].into_iter().flatten().any(|r| r.contains(cursor));
+        let over = [training, panel, guide, self.drops.price_rect()].into_iter().flatten().any(|r| r.contains(cursor));
         if over || self.pointer.dragged.is_some() {
             self.draw_pointer(cursor, down, scale);
         } else {
@@ -150,11 +159,25 @@ impl App {
             let settings = match card {
                 Card::Training => Settings { training_at: at, ..self.settings.clone() },
                 Card::Drops => Settings { drops_at: at, ..self.settings.clone() },
+                Card::Guide => {
+                    // The guide keeps its place in its own file (guide.json), not in the settings.
+                    self.guide.prefs.at = at;
+                    return self.guide.save();
+                }
             };
             return self.update_settings(settings);
         }
         if press.button && self.over_drops_button(cursor, cards) {
             return self.drops.toggle();
+        }
+        if press.guide_button && self.over_guide_button(cursor, cards) {
+            return self.guide.toggle();
+        }
+        if press.card == Card::Guide {
+            if let Some(hit) = press.guide.filter(|&h| self.guide.hit_at(cursor, cards) == Some(h)) {
+                self.press_guide(hit);
+            }
+            return;
         }
         if press.card != Card::Drops || self.drops.hit_at(cursor) != press.hit {
             return;
@@ -165,6 +188,7 @@ impl App {
                 self.drops.open_page(mob, now);
             }
             Some(Hit::Back) => self.drops.close_page(),
+            Some(Hit::Hunt) => self.hunt_page_monster(),
             Some(Hit::Close) => self.drops.close(),
             _ => {}
         }

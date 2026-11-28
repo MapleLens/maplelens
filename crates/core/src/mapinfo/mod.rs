@@ -33,7 +33,7 @@ impl Location {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Mob {
     pub id: u32,
     pub name: String,
@@ -42,6 +42,12 @@ pub struct Mob {
     pub hp: u64,
     /// Spawn points of this monster on the map.
     pub count: u32,
+    /// Avoidability, weapon and magic defence: what the guide's hit chance and damage need (0 where unknown).
+    pub avoid: u32,
+    pub defence: u32,
+    pub magic_defence: u32,
+    /// The data marks it a boss (MapleStory Classic World's list does).
+    pub boss: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,7 +58,18 @@ pub struct Npc {
     pub role: String,
 }
 
+/// A portal out of a map: where it leads and where it stands (map coordinates, x growing to the right).
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Portal {
+    /// Our id of the map it leads to (`classic_id` for MapleStory Classic World's).
+    pub to: u32,
+    pub x: i32,
+    pub y: i32,
+    /// Drawn on the map (the data's type 2); else hidden, scripted or touched on the way.
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapInfo {
     pub id: u32,
     pub name: String,
@@ -61,6 +78,10 @@ pub struct MapInfo {
     /// Most spawns first.
     pub mobs: Vec<Mob>,
     pub npcs: Vec<Npc>,
+    /// The ways out (the route's graph), each target once per spot.
+    pub portals: Vec<Portal>,
+    /// The map's left and right edges, in the portals' coordinates: where a portal is "left" or "right".
+    pub span: Option<(i32, i32)>,
 }
 
 impl MapInfo {

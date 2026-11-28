@@ -553,7 +553,8 @@ impl Engine {
 
     /// Redrawn when the numbers change, and every second (the card's clocks).
     fn update_training_card(&mut self, training: &Training, unix_now: f64) {
-        let strip = self.training_box.map(|(w, h)| Strip { width: Some(w), height: Some(h), bare: true, drops: None });
+        let strip =
+            self.training_box.map(|(w, h)| Strip { width: Some(w), height: Some(h), bare: true, ..Strip::default() });
         let show = Show { strip, ..self.training_show };
         let key = (training.clone(), show, unix_now as u64);
         if self.training_card.as_ref().is_some_and(|c| c.key == key) {

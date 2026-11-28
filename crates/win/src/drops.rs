@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use maplelens_core::drops::meowdb::{self, Monster};
 use maplelens_core::drops::{Drop, DropTable, Listed};
-use maplelens_core::mapinfo::MapInfo;
+use maplelens_core::mapinfo::{MapInfo, Mob};
 use maplelens_core::notify::item_icon_url;
 use maplelens_core::render::RgbaImage;
 
@@ -114,6 +114,16 @@ impl DropBook {
             self.send(Want::Drops(missing));
         }
         table
+    }
+
+    /// The market value of what `mob` drops a kill: the reference rates times `price`, over the drops with both. Only
+    /// what is known already: nothing is asked of the site (the map guide rates every map with it).
+    pub fn value_of(&self, mob: &Mob, price: impl Fn(u32) -> Option<f64>) -> Option<f64> {
+        let known = lock(&self.known);
+        let monster = meowdb::find(&known.monsters, mob)?;
+        let (drops, rates) = (known.drops.get(&monster.id)?, known.rates.get(&monster.id)?);
+        let drops = meowdb::with_rates(drops.clone(), rates);
+        Some(drops.iter().filter_map(|d| Some(d.rate? * price(d.item)?)).sum())
     }
 
     fn send(&self, want: Want) {
@@ -383,7 +393,15 @@ mod tests {
         let monsters = meowdb::monsters_from_page(&String::from_utf8_lossy(&page));
         println!("{} monsters", monsters.len());
         assert!(monsters.len() > 100, "the list is read off the page");
-        let mob = Mob { id: 1_210_102, name: "Orange Mushroom".into(), level: 8, exp: 15, hp: 80, count: 1 };
+        let mob = Mob {
+            id: 1_210_102,
+            name: "Orange Mushroom".into(),
+            level: 8,
+            exp: 15,
+            hp: 80,
+            count: 1,
+            ..Mob::default()
+        };
         let monster = meowdb::find(&monsters, &mob).expect("the Orange Mushroom is listed");
         std::thread::sleep(super::REQUEST_GAP);
         let body = crate::potions::fetch(&meowdb::drops_url(monster.id)).expect("its drops");

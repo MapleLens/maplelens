@@ -214,7 +214,7 @@ mod tests {
     }
 
     fn mob(name: &str, level: u32, hp: u64, exp: u64) -> Mob {
-        Mob { id: 1, name: name.into(), level, exp, hp, count: 1 }
+        Mob { id: 1, name: name.into(), level, exp, hp, count: 1, ..Mob::default() }
     }
 
     #[test]
