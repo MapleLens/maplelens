@@ -11,7 +11,7 @@ use maplelens_core::config;
 use maplelens_core::market::catalog::Catalog;
 use maplelens_core::quest::book::QuestBook;
 use maplelens_core::quest::data::{parse_mob_list, parse_quest, parse_quest_list};
-use maplelens_core::quest::drops::Drop;
+use maplelens_core::quest::drops::DroppersOf;
 use maplelens_core::quest::guide::{Guide, Lookups, Route};
 use maplelens_core::quest::spawns::SpawnIndex;
 use maplelens_core::quest::window::{Count, WindowRead, read_window};
@@ -36,7 +36,7 @@ struct State {
 pub struct GuideInputs<'a> {
     pub catalog: Option<&'a Catalog>,
     /// An item's droppers, given the quest data's monsters; None while NiaDB's lists are coming in.
-    pub drops: &'a dyn Fn(u32, &HashMap<u32, MobName>) -> Option<Vec<Drop>>,
+    pub drops: &'a DroppersOf<'a>,
     pub counts: &'a [Count],
     pub here: Option<&'a str>,
     pub route: Option<&'a dyn Route>,

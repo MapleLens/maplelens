@@ -17,6 +17,7 @@ use maplelens_core::drops::meowdb::{self, Monster};
 use maplelens_core::drops::{Drop, DropTable, Listed};
 use maplelens_core::mapinfo::MapInfo;
 use maplelens_core::notify::item_icon_url;
+use maplelens_core::quest::drops::ItemRate;
 use maplelens_core::render::RgbaImage;
 
 use crate::maps::cache::{IconCache, cache_dir, download_icon};
@@ -126,7 +127,7 @@ impl DropBook {
 
     /// Every monster whose drops are known, with its drops as (the game's item ID, OSMLib's reference rate): what the
     /// quest card turns around by item.
-    pub fn all_drops(&self) -> Vec<(Monster, Vec<(u32, Option<f64>)>)> {
+    pub fn all_drops(&self) -> Vec<(Monster, Vec<ItemRate>)> {
         let known = lock(&self.known);
         known
             .monsters

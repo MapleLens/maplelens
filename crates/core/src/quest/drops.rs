@@ -8,6 +8,12 @@ use super::MobName;
 use crate::drops::meowdb::Monster;
 use crate::market::catalog::key;
 
+/// A drop as NiaDB lists it: the game's item ID and OSMLib's reference rate a kill.
+pub type ItemRate = (u32, Option<f64>);
+
+/// An item's droppers given the quest data's monsters; None while NiaDB's lists are still coming in.
+pub type DroppersOf<'a> = dyn Fn(u32, &HashMap<u32, MobName>) -> Option<Vec<Drop>> + 'a;
+
 /// A monster (the quest data's id) that drops the item, with OSMLib's reference rate when NiaDB's page shows one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drop {
@@ -26,7 +32,7 @@ pub fn quest_mob(monster: &Monster, mobs: &HashMap<u32, MobName>) -> Option<u32>
 /// The monsters dropping `item`, by NiaDB's lists (`known`: each monster with its drops as (item, rate)). The surest
 /// first: the highest rate, then those without one; a monster the quest data lacks is left out (it spawns nowhere
 /// the guide could send the player).
-pub fn droppers(item: u32, known: &[(&Monster, Vec<(u32, Option<f64>)>)], mobs: &HashMap<u32, MobName>) -> Vec<Drop> {
+pub fn droppers(item: u32, known: &[(&Monster, Vec<ItemRate>)], mobs: &HashMap<u32, MobName>) -> Vec<Drop> {
     let mut found: Vec<Drop> = Vec::new();
     for (monster, drops) in known {
         let Some(&(_, rate)) = drops.iter().find(|(i, _)| *i == item) else { continue };

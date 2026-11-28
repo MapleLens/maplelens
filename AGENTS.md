@@ -128,7 +128,8 @@ crates/core/src/          platform-free; everything here is unit-testable
                           insights, format, time (ISO-8601 without a date crate), sample
   ranking/                classicrank.com model, URL, response parsing, RankCache (pacing is the caller's)
   render/                 canvas (tiny-skia + ab_glyph, Ink text style), theme, font, card, glance, details,
-                          origin, range_bar, gamewin, rank_card, status_pill, map_card, maple_qr, training_card -> RgbaImage;
+                          origin, range_bar, gamewin, rank_card, status_pill, map_card, maple_qr, training_card,
+                          quest_card, craft_card -> RgbaImage;
                           maple_ui (game-style buttons, check boxes, slider), settings_view (the settings window:
                           picture + hit-testing; panel.rs: the phone's pairing panel)
   pipeline/               Screen trait + FrameScreen; HoverDetector (hover/elsewhere.rs: pushed-up tooltips and the
@@ -147,12 +148,20 @@ crates/core/src/          platform-free; everything here is unit-testable
                           potions (candidates, PotionWatcher: quickslots -> totals per item, Potions), kpq (stages,
                           Cloto's answers, combinations, QuestTracker), towns (where EXP is no training), watcher
                           (TrainingWatcher: frames in, Training out)
+  crafting/               the crafting planner: Book (recipes from the price list's `craft`, unit cost = buy or craft,
+                          whichever is cheaper), plan (the chain for N crafts, held items first), lists (most
+                          profitable, craftable now, a part or two short), journal (levels, the Journal's text), view
+  inventory.rs            Inventory trait (what the planner asks of the inventory reader) and Counts (typed counts)
+  quest/                  quest data (maplestory.io MCW), book (title -> quest), spawns, drops (NiaDB turned around by
+                          item), guide (a quest's hunts and items), window (the Quest window's OCR lines), log
   pill.rs                 which status the bottom-left pill shows (the store's, or a training hint), held and timed
   placement.rs, settings.rs, hotkey.rs (naming and building the show/hide combo)
 crates/win/src/           the Windows app (only this crate talks to Win32)
   main.rs                 CLI, --screenshot; instance.rs: one copy at a time (checked before the elevation
                           prompt) and the message boxes a start can end with
   app/                    UI loop: tray/settings events; follow.rs: card cache, placement from the live cursor
+  game_windows.rs         the Quest window and Crafting Journal found by OCR of the client (a thread); app/game_windows.rs:
+                          the quest and crafting cards beside them; quests/: maplestory.io quest data and its cache
   workers.rs              hover / info / rank threads; refresh.rs: hourly validated snapshot updates
   game.rs                 game window, client rect, foreground, cursor, DPI awareness
   capture.rs              GdiScreen (BitBlt), layered.rs (overlay window), tray.rs, winclass.rs, startup.rs (Run key), ocr.rs (Windows.Media.Ocr), net.rs (ureq),
@@ -861,6 +870,54 @@ What measuring taught (1080p Twitch clips, Chrome, `scripts` not needed: a local
   frame there is the whole window, so the search had found nothing before.
 - The browser's search (`pipeline/hover/elsewhere.rs`) shows a title that names no item only after five identical reads
   and only with the tooltip's bullet: a slide's heading on dark blue read stably as a title for a minute otherwise.
+
+## Crafting planner and quest cards (`core/src/crafting`, `core/src/quest`, `win/src/game_windows.rs`)
+
+Two cards in the game's window style (pink labels, beige boxes, like the rank panel), each beside the game window it
+is about and shown while it is open: the crafting card beside the Crafting Journal, the quest card beside the Quest
+window. **Neither window has been seen in a capture yet**: their reading is built on hand-written lines and on drawn
+stand-ins read by Windows OCR (`game_windows_tests`), so setting `window_cards` is off, with no switch, until real
+captures check it (`"window_cards": true` in settings.json turns both on). With `--debug` the client is saved to
+`debug\windows\` (`quest_*`, `journal_*`, and `missed_*` when a tab label or discipline name was seen but no window was
+found): those are the captures to check the layout on and to make fixtures from (never committed).
+- **Finding the windows**: the thread OCRs the whole client (`WindowsOcr::frame_lines`, in tiles under the engine's
+  size limit) every `GAME_WINDOWS_SEARCH_S` (3 s), every 1.5 s while one is up; that costs 130-290 ms at 1920x1200 (two
+  saved frames), which is why the cards are opt-in until checked. The Quest window is a row of at least two of its tab
+  labels (In Progress, Available, Completed) and the text under it up to a wide gap (`quest::window::read_window`); the
+  open tab is the label drawn clearly brighter (`selected_tab`, a guess). The Journal is its title or four of its
+  disciplines' names on lines of their own (a chat line mentioning one is not), and the text around them
+  (`crafting::journal::locate`). Once the first captures are in, replace the guesses with what they show (a template of
+  the window's title like Character Info's would make the search far cheaper than OCR).
+- **Recipes are the price list's** (`Item.craft`: discipline, level, the result's count, the parts, the step's own
+  `fee`; the list's `fees` adds the sub-crafts' and is not used). No other source was needed: the list already carries
+  all 330 Classic recipes and is used under the existing agreement (rule 2). An item's unit cost is the cheaper of
+  buying (the typical price, or an NPC's when lower) and crafting (its parts at their own unit cost plus the fee, over
+  the result's count); a plan follows that choice down the chain, adds up demand per item before rounding a craft's
+  count up (a craft makes `qty` at once), and uses what the player holds first at every step. What a craft sells for is
+  the typical price less the Store Permit's 3% (`crafting::SHOP_FEE`), but for equipment the lower quartile: a craft's
+  stats are rolled, and the October list's top crafted weapons sold at 1-3.6m typical, half that at the quartile. Only
+  results with enough sales rank as profitable.
+- **Item counts** (`inventory::Inventory`): the planner asks only `count(name)`. The character session's inventory
+  reader is to implement it; until then the app reads `inventory.json` in the data folder (the counts the player
+  types, read again when the file changes) and the card says so.
+- **Crafting levels** are read off the Journal's lines ("Smithing Lv. 4", or the level on the next line: a guess);
+  unread, every recipe counts. The recipe the Journal shows is the recipe name read twice (list and details), else the
+  only one (a guess).
+- **Quest log** (`quest::log`): a reading counts once two looks agree. Counts on screen ("Stumpy 0/1",
+  `window::parse_count`) belong to the quest in progress whose monsters or items they name (`assign_counts` gives a
+  count to one requirement at most: "Horny Mushroom" is not "Horny Mushroom Cap"), else to the quest listed alone. A
+  quest seen completed leaves the list. Saved in `questlog.json`; a title the quest data lacks is kept by name.
+- **The quest card** (`quest::guide`, `render/quest_card`): the quest whose counts are on screen in full (counts as
+  12/30, a met count says done), then a line for every other quest in progress, those doable on the player's map (the
+  training reader's minimap name) first. Best maps: most spawns, the player's map first among the best; with a route
+  (`guide::Route::hops`, for the maps session's `route::to(map)`: not landed when this was written, so the app passes
+  none) the nearest of the eight best by spawns over one plus the portals. Who drops an item is NiaDB's lists turned
+  around (`quest::drops::droppers`, monsters matched to the quest data's by name and level), with OSMLib's rate and
+  about how many kills the rest take; the quest card wakes the drop book's gathering as the drops panel does (the
+  player opened a window asking about drops). The October quest helper's per-quest scraping of meowdb.com's item pages
+  (before the site's permission) is gone.
+- `maplelens --quest NAME OUT.png` still draws the card for a named quest from live data; `render_cards` draws
+  `quest_card.png`, `quest_log_card.png` and `craft_card.png`.
 
 ## Map helper data
 

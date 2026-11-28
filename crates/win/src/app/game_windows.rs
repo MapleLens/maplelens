@@ -18,7 +18,7 @@ use maplelens_core::inventory::Counts;
 use maplelens_core::market::catalog::Catalog;
 use maplelens_core::placement::place_beside_window;
 use maplelens_core::quest::MobName;
-use maplelens_core::quest::drops::{Drop, droppers};
+use maplelens_core::quest::drops::{DroppersOf, droppers};
 use maplelens_core::quest::guide::Guide;
 use maplelens_core::quest::log::{QuestLog, Tracked};
 use maplelens_core::render::RgbaImage;
@@ -167,13 +167,7 @@ impl GameWindowsUi {
         }
     }
 
-    fn guide(
-        &self,
-        tracked: &Tracked,
-        drops: &dyn Fn(u32, &HashMap<u32, MobName>) -> Option<Vec<Drop>>,
-        catalog: &Catalog,
-        here: Option<&str>,
-    ) -> Guide {
+    fn guide(&self, tracked: &Tracked, drops: &DroppersOf<'_>, catalog: &Catalog, here: Option<&str>) -> Guide {
         // The maps session's `route::to(map)` plugs in here (`quest::guide::Route`); without it, maps rank by spawns.
         let with = GuideInputs { catalog: Some(catalog), drops, counts: &tracked.counts, here, route: None };
         tracked.id.and_then(|id| self.quests.guide(id, &with)).unwrap_or_else(|| by_name(tracked))

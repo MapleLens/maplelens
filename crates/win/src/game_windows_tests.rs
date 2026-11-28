@@ -25,7 +25,7 @@ fn frame_with(lines: &[(&str, f32, f32)], x: f32, y: f32) -> RgbImage {
     }
     let rgba = RgbaImage::from_canvas(&cv);
     let mut frame = RgbImage::new(rgba.width, rgba.height);
-    for (i, px) in rgba.data.chunks_exact(4).enumerate() {
+    for (i, px) in rgba.data.as_chunks::<4>().0.iter().enumerate() {
         frame.data[i * 3..i * 3 + 3].copy_from_slice(&px[..3]);
     }
     frame

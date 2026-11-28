@@ -94,6 +94,7 @@ fn settings_default_roundtrip_and_validation() {
         notify_store: false,
         training_card: false,
         quest_helper: false,
+        window_cards: true,
         training_corner: Corner::BottomLeft,
         training_at: Some((0.25, 0.5)),
         drops_at: Some((0.75, 0.0)),
@@ -106,6 +107,7 @@ fn settings_default_roundtrip_and_validation() {
     assert!(Settings::default().store_status_bar);
     assert!(Settings::default().training_card);
     assert!(!Settings::default().quest_helper, "the party quest helper is hidden");
+    assert!(!Settings::default().window_cards, "the quest and crafting cards wait for captures of their windows");
     // 0.2.x's map drops switch is gone (the panel opens from the EXP card): its key loads and is forgotten.
     assert_eq!(Settings::from_json(r#"{"map_drops": false}"#), Settings::default());
     assert!(!Settings::default().to_json().contains("map_drops"));
