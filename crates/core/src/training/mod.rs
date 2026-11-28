@@ -2,7 +2,10 @@
 //! minimap's title, and the Kerning City Party Quest's stages with Cloto's answers.
 
 pub mod kpq;
+pub mod levels;
+pub mod loot;
 pub mod map_name;
+pub mod pickups;
 pub mod potions;
 pub mod session;
 pub mod towns;
