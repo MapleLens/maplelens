@@ -38,6 +38,9 @@ cargo test --release -p maplelens live_shop_text -- --ignored --nocapture   # th
 cargo run --release -p maplelens-core --example chat_frames -- FRAMES_DIR [--text]   # per frame: chat lines found, scroll thumb, the lines' text (locate_frames: scale, markers)
 MAPLELENS_NAMES=debug/names MAPLELENS_NAME_LABELS=<labels.tsv> cargo test --release -p maplelens name_bench -- --ignored --nocapture
                                                 # Character Info names on saved windows (--debug saves them)
+cargo run --release -p maplelens-core --example pickup_replay -- DIR [SCALE]   # gain messages through the reader and
+                                                # the pickup log in order (--debug saves debug\notices\); with a gains.jsonl of bar reads beside them
+cargo run --release -p maplelens-core --example build_notice_font -- DIR [--write]   # the message lines as read; learns '(' '+' ')'
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of these in parallel jobs, each restoring its dependencies' build from a
@@ -119,6 +122,8 @@ crates/core/src/          platform-free; everything here is unit-testable
                           (assets/glyphs/shop_vector.{png,json}); gaps.rs: OCR fills only a reading's '?'
     gauge.rs              the status bar's EXP ("12,128[59.99%]"): 5x7 gauge font scaled like the game, grammar-bound decode
     minimap.rs            the minimap's title (street, map) as two grey lines for OCR, found by its WORLD button
+    notices.rs            the gain messages over the status bar: lines by their shadow, on the fixed 6-line grid; notice_font.rs:
+                          their letters (the bitmap font, matched with a pixel or two of give)
     quickslot.rs          the 4x2 quickslots over the bar's right end, and their item counts (the game's 8x11 count
                           digits, exact at Ideal Ratio, sampled at each pixel's centre when scaled); item_icon.rs: which
                           item an icon is (colour match over its solid pixels)
@@ -126,7 +131,8 @@ crates/core/src/          platform-free; everything here is unit-testable
                           insights, format, time (ISO-8601 without a date crate), sample
   ranking/                classicrank.com model, URL, response parsing, RankCache (pacing is the caller's)
   render/                 canvas (tiny-skia + ab_glyph, Ink text style), theme, font, card, glance, details,
-                          origin, range_bar, gamewin, rank_card, status_pill, map_card, maple_qr, training_card -> RgbaImage;
+                          origin, range_bar, gamewin, rank_card, status_pill, map_card, maple_qr, training_card,
+                          training_report -> RgbaImage;
                           maple_ui (game-style buttons, check boxes, slider), settings_view (the settings window:
                           picture + hit-testing; panel.rs: the phone's pairing panel)
   pipeline/               Screen trait + FrameScreen; HoverDetector (hover/elsewhere.rs: pushed-up tooltips and the
@@ -142,7 +148,8 @@ crates/core/src/          platform-free; everything here is unit-testable
   training/               session (Tracker: EXP gains, level ups, deaths, idle time, rates, potion tallies, history JSON),
                           potions (candidates, PotionWatcher: quickslots -> totals per item, Potions), kpq (stages,
                           Cloto's answers, combinations, QuestTracker), towns (where EXP is no training), watcher
-                          (TrainingWatcher: frames in, Training out)
+                          (TrainingWatcher: frames in, Training out), pickups (gain messages -> events, each once), loot
+                          (Loot, worth, cut names settled), levels (time per level), buffs (BuffWatcher), hud_reads
   pill.rs                 which status the bottom-left pill shows (the store's, or a training hint), held and timed
   placement.rs, settings.rs, hotkey.rs (naming and building the show/hide combo)
 crates/win/src/           the Windows app (only this crate talks to Win32)
@@ -161,7 +168,7 @@ crates/win/src/           the Windows app (only this crate talks to Win32)
   training.rs             the training reader thread (window capture, Windows OCR of the minimap, training.json);
                           app/training.rs: the EXP strip in the corner picked in the settings (placement.rs
                           place_beside_bar: filling the room beside the status bar; else place_in_corner); tray:
-                          its switch and session
+                          its switch and session; app/report.rs: the session report and the buff chime
   update/                 signed self-update: version, manifest (Ed25519), net (allow-listed hosts), check
                           (daily thread), install (stage, self-test, swap, relaunch), release (--sign-release,
                           --make-update-key)
@@ -246,6 +253,47 @@ seconds) so the history has dates; the platform keeps `Tracker::to_json` (traini
   holds its item's total back for 5 s (a window or the pointer over it), and an item dragged out of the quickslots
   is no longer followed. The session counts a total that falls as used and one that rises as picked up (buying from
   an NPC reads as picked up, except in a town's shop, where nothing counts).
+- **Gain messages** (`vision::notices`, `vision::notice_font`, `training::pickups`): the game's lines over the status
+  bar, worded (read on 1,475 captures at Ideal Ratio 1200p, `debug\gains` of an earlier capture tool) "You received
+  EXP (+21)" (white: the player's own kill; yellow: a party member's), "Bonus EXP for PARTY (+2)" (yellow), "You have
+  gained mesos (+24)", "Tree Branch x1 earned. (Etc)". At most six lines: a seventh pushes the oldest off the top; every
+  line sits on a grid 94 px over the bar plus whole 14 px lines (Ideal Ratio), and the whole stack fades out together
+  a second or two after the last message. Ink is told by its shadow one font pixel down and right (clouds are as white
+  as the text), a stroke running down and right covers its own shadow (it is the colour of the ink under it, to 3
+  levels at full strength), and the game clips the shadow under the descenders' last row (there ink is the line's
+  colour, touching ink above). Lines are cut at a wide gap to the words reaching furthest right (specks of the field
+  beside a message had coloured it and read as '?' words). Letters: the bitmap font's tables plus '(' '+' ')'
+  (`assets/glyphs/notice_small.json`, the true shapes, checked by `build_notice_font`), each piece the letter a pixel or
+  two from it when no other is as close (exact lookup had a '?' in a third of the full lines over rock). The fixed words
+  may be a letter or two off; amounts must read whole, closing bracket included ("(+2?" may be "(+25"). Other UI sizes:
+  OCR on each line's ink, unverified (no capture). **Never dedupe by content** (a monster killed twice gives the same
+  line twice): each look is lined up with the last by how far the stack moved, the shift that means least (an old
+  line read otherwise, a line from nothing, a line brighter than before, a strong line gone while still under the
+  sixth, each new line: each costs; ties to the smaller shift). A line counts once two looks had it where the moves put
+  it and one read it whole (both alike, when both did); two readings that differ count neither. The first look is
+  history. Looked at every 0.5 s. `pickup_replay` on those captures: the messages' EXP is 80% of what the bar gained in
+  the same stretches (10,983 of 13,747), and in no 30-second window more than the bar: nothing seen counted twice; the
+  rest are lines seen in one look only (the stack moves several lines a second in a party).
+- **Loot and net mesos** (`training::loot`): a session's `Loot` (mesos, kills own and a party member's, EXP own / party
+  / bonus, items with count and tab) and each item's worth when picked up (market price, else what an NPC pays; kept,
+  so a session's worth does not move with later prices). A name the area cut, or with a letter unread, is settled to
+  the one drop of the map's monsters it fits (the drops panel sends them once it has them), else the one item of the
+  price list, else kept as read. Potions used are valued at what an NPC shop charges (`npc.buy`). Net = mesos + loot
+  worth - potions; the strip shows "Net +86.8k · +83.9k/h" (gold, red for a loss) once there is any, above the session
+  line in both layouts. Nothing counts paused or in a town. The quickslots' "picked up" is not loot (a potion picked
+  up has its own message).
+- **Time per level** (`training::levels`, saved in training.json's `levels`): play time (the session clock's) from one
+  level up to the next, keyed by the level's size (the level's number is not read) and the character (the status
+  bar's name, read every 10 s, three alike reads settle it); a level first seen part-way is partial, with an estimate
+  (its time over the share it covered, from 20%). A character switch stops the clock until its bar is read.
+- **Potions low** (`training::potions::LowPotions`, setting `potion_low`, 0 = off): a quickslot potion's total under the
+  number is told once (again only after it is back at it or over): the status pill's `PotionLow`, naming the potion,
+  what is left and the NPC shop the price list names (`npc.shop`; the map data has no shop stock).
+- **Buff chime** (`training::buffs`, setting `buff_chime`, from `OFFERED`: Warrior, Magic, Sniper, Dexterity, Speed
+  Potion, names as maplestory.io's MCW list spells them): the picked items' icons (the potions' icon set) searched in
+  the client's top-right corner each second; seen two looks and then missing two, the app plays a short system sound
+  (`MessageBeep`). **Not checked on a real capture**: where and how big the game draws buff icons is a guess; `--debug`
+  saves the corner (`debug\buffs\`) for when it can be.
 - **Party quest** (`training::kpq`): stages by map name (fuzzy, letters and digits only), a run from the first stage
   until the party has been off the quest's maps for a minute. Facts (Cloto's answers, combinations) are written out in
   our own words. There is no real KPQ capture yet: the stage path was checked on a synthetic minimap (Tahoma Bold
@@ -285,6 +333,17 @@ button (174 px at 1200p), its width still the room to the bar (the player asked 
   this over a graph in a well of its own, a horizon in the lower half and a column a minute. The tracker keeps the
   gains of that span (`timeline`) and level ups; core has no clock (`view(now)`).
 
+## The session report (`render/training_report`, `win/src/app/report.rs`)
+
+A card of one session: time, EXP and its rate, levels, the EXP a minute over the whole session (`Session::per_minute`,
+drawn by the strip's `graph::plot`, level ups marked), kills, mesos, the loot's worth and its five most valuable items,
+the potions' cost, net and net an hour, and the session's level times. Windows only. It opens from the strip's chart
+button, left of the drops' bag, in the drops panel's place (one of the two at a time), on the session going on; ◀ ▶
+page through training.json's history, X closes it. A session ends a minute after the last EXP and the strip goes with
+it, so its button cannot offer the session just ended: that one's report shows by itself, once, for 20 s (held while
+the pointer is over it), only after 5 minutes of play, in the strip's corner. Presses as the drops panel's (`pointer`).
+Dates are in the player's time zone (`GetTimeZoneInformation`; core has no clock).
+
 ## The status pill (`core/src/pill.rs`, `render/status_pill`, `win/src/app/status.rs`)
 
 One pill at the game's bottom-left, one status at a time by priority, never rotated (rotating blinks): our own store's
@@ -297,6 +356,8 @@ the training reader's `Training.seen` (`HudSeen`: when the bar, its EXP and the 
   without EXP keeps it: a single good read under the window must not take it away for the five seconds of holding.
 - **"Open the minimap (top-left)"**: EXP card on or the drops panel open, the bar read (3 s), the title missing
   10 s; told for 30 s each time it goes (some players close it on purpose).
+- **"Red Potion: 12 left · <shop>"**: a quickslot potion fell under the player's number (above the training hints),
+  told 8 s; its words are the app's (`render_status_with`).
 - **"No drop data for this map"** (idle tone): the drops panel open, a field, the map not in the map data or none of
   its drops known, held 10 s (a map's monsters download first), told 8 s once a map.
 - A hint whose cause ends stays 2 s. The browser engine sends the EXP hints as `hint` ({text, tone}); the page shows

@@ -80,6 +80,6 @@ fn main() {
         println!("  {:4} x {} ({})", item.count, item.name, item.tab);
     }
     if let (Some(first), Some((last, _))) = (first_exp, last_exp) {
-        println!("the bar: {first} -> {last} ({} level ups: compare by hand)", level_ups);
+        println!("the bar: {first} -> {last} ({level_ups} level ups: compare by hand)");
     }
 }

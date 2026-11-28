@@ -11,10 +11,11 @@ use crate::render::font::Fonts;
 use crate::render::gamewin::{self, INK, INK_DIM, PAD, VALUE_EDGE, VALUE_FILL};
 use crate::render::maple_ui::{self, ACCENT, Area, Tone, Touch};
 use crate::render::theme::with_alpha;
-use crate::settings::{Corner, EXPAND_DELAY_RANGE_S, Settings, delay_text};
+use crate::settings::{Corner, EXPAND_DELAY_RANGE_S, POTION_LOW_RANGE, Settings, delay_text};
+use crate::training::buffs::OFFERED;
 
 /// Size in design units (device pixels at 96 DPI).
-pub const SIZE: (f32, f32) = (380.0, 700.0);
+pub const SIZE: (f32, f32) = (380.0, 792.0);
 const LABEL_W: f32 = 80.0;
 const VALUE_X: f32 = PAD + LABEL_W + 4.0;
 const VALUE_W: f32 = SIZE.0 - PAD - VALUE_X;
@@ -51,7 +52,16 @@ const MINI_MAP: (f32, f32) = (17.0, 12.0);
 /// Its status bar's share of the width: narrower than the game's (~0.42) so the bottom cards stay clear of it, as
 /// they do in the game, where the cards are narrower.
 const PICKER_BAR_SHARE: f32 = 0.34;
-const UPDATES_Y: f32 = TRAINING_Y + TRAINING_H + 24.0;
+/// The potions' number and the buffs to chime for, under the training block.
+const POTIONS_Y: f32 = TRAINING_Y + TRAINING_H + 24.0;
+const BUFFS_Y: f32 = POTIONS_Y + ROW_H + 20.0;
+/// The potion number's slider steps by this many.
+const POTION_STEP: u32 = 5;
+/// The buffs' check boxes: how the row names each of `OFFERED`, and how wide each is (its label's length).
+const BUFF_LABELS: [&str; 5] = ["Warrior", "Magic", "Sniper", "Dex", "Speed"];
+const BUFF_WIDTHS: [f32; 5] = [62.0, 53.0, 55.0, 42.0, 54.0];
+const BUFF_LABEL_SIZE: f32 = 10.5;
+const UPDATES_Y: f32 = BUFFS_Y + ROW_H + 24.0;
 const NOTIFY_Y: f32 = UPDATES_Y + ROW_H + 5.0;
 const NOTIFY_STORE_Y: f32 = NOTIFY_Y + ROW_H + 5.0;
 const WEBHOOK_Y: f32 = NOTIFY_STORE_Y + ROW_H + 5.0;
@@ -78,6 +88,10 @@ pub enum Control {
     TrainingExp,
     /// Put the training card in this corner of the game.
     Corner(Corner),
+    /// The number a quickslot potion falls under to be told.
+    PotionLow,
+    /// Chime when this buff (`training::buffs::OFFERED`) ends.
+    Buff(usize),
     AutoUpdate,
     /// Tell about sold items.
     NotifySales,
@@ -109,7 +123,7 @@ pub enum Control {
 
 impl Control {
     /// Tab order.
-    pub const ORDER: [Self; 25] = [
+    pub const ORDER: [Self; 31] = [
         Self::Overlay,
         Self::StatusBar,
         Self::Startup,
@@ -121,6 +135,12 @@ impl Control {
         Self::Corner(Corner::TopRight),
         Self::Corner(Corner::BottomLeft),
         Self::Corner(Corner::BottomRight),
+        Self::PotionLow,
+        Self::Buff(0),
+        Self::Buff(1),
+        Self::Buff(2),
+        Self::Buff(3),
+        Self::Buff(4),
         Self::AutoUpdate,
         Self::NotifySales,
         Self::NotifyStore,
@@ -159,6 +179,11 @@ impl Control {
             Self::Corner(corner) => {
                 let (x, y, w, h) = corner_card(corner);
                 (x - CORNER_REACH, y - CORNER_REACH, w + 2.0 * CORNER_REACH, h + 2.0 * CORNER_REACH)
+            }
+            Self::PotionLow => (VALUE_X + 8.0, POTIONS_Y, VALUE_W - 92.0, ROW_H),
+            Self::Buff(i) => {
+                let x = VALUE_X + 2.0 + BUFF_WIDTHS[..i].iter().sum::<f32>();
+                (x, BUFFS_Y + 2.0, BUFF_WIDTHS[i], ROW_H - 4.0)
             }
             Self::AutoUpdate => row(UPDATES_Y),
             Self::NotifySales => row(NOTIFY_Y),
@@ -225,6 +250,18 @@ pub fn delay_at(x: f32) -> f64 {
 pub fn delay_step(now: f64, up: bool) -> f64 {
     let step = if up { 1.0 } else { -1.0 } / SLIDER_STEPS;
     ((now + step) * SLIDER_STEPS).round().clamp(0.0, EXPAND_DELAY_RANGE_S.1 * SLIDER_STEPS) / SLIDER_STEPS
+}
+
+/// The potion number a click or drag at design x sets, in the slider's steps.
+pub fn potion_low_at(x: f32) -> u32 {
+    let fraction = maple_ui::slider_fraction(Control::PotionLow.area(), x);
+    let steps = (fraction * (POTION_LOW_RANGE.1 / POTION_STEP) as f32).round() as u32;
+    (steps * POTION_STEP).min(POTION_LOW_RANGE.1)
+}
+
+/// The potion number one arrow-key step from `now`.
+pub fn potion_low_step(now: u32, up: bool) -> u32 {
+    if up { (now + POTION_STEP).min(POTION_LOW_RANGE.1) } else { now.saturating_sub(POTION_STEP) }
 }
 
 /// Everything the window shows.
@@ -308,6 +345,8 @@ pub fn render(fonts: &Fonts, view: &View<'_>, factor: f32) -> RgbaImage {
     hotkey(&mut cv, view);
     delay(&mut cv, view);
     training(&mut cv, view);
+    potions(&mut cv, view);
+    buffs(&mut cv, view);
     webhook(&mut cv, view);
     telegram_bot(&mut cv, view);
     phone_rows(&mut cv, view);
@@ -408,6 +447,38 @@ fn training(cv: &mut Canvas<'_>, view: &View<'_>) {
         Ink::new(NOTE_SIZE, INK_DIM),
         Anchor::LS,
     );
+}
+
+/// The number a quickslot potion falls under for the status pill to say so.
+fn potions(cv: &mut Canvas<'_>, view: &View<'_>) {
+    let slider = Control::PotionLow.area();
+    let area = (VALUE_X, POTIONS_Y, VALUE_W, ROW_H);
+    gamewin::pill(cv, (PAD, POTIONS_Y, LABEL_W, ROW_H), "POTIONS", 11.0);
+    field(cv, area, false, false);
+    let n = view.settings.potion_low;
+    maple_ui::slider(cv, slider, n as f32 / POTION_LOW_RANGE.1 as f32, TICKS, view.touch(Control::PotionLow));
+    let text = if n == 0 { "never".to_string() } else { format!("under {n}") };
+    cv.text(area.0 + area.2 - 8.0, POTIONS_Y + ROW_H / 2.0 + 4.0, &text, Ink::new(11.5, INK).bold(), Anchor::RS);
+    note(cv, area, "Tell me when a quickslot potion runs low");
+}
+
+/// The item buffs whose end plays a chime.
+fn buffs(cv: &mut Canvas<'_>, view: &View<'_>) {
+    let area = (VALUE_X, BUFFS_Y, VALUE_W, ROW_H);
+    gamewin::pill(cv, (PAD, BUFFS_Y, LABEL_W, ROW_H), "BUFFS", 11.0);
+    field(cv, area, false, false);
+    for (i, label) in BUFF_LABELS.iter().enumerate() {
+        let control = Control::Buff(i);
+        let on = view.settings.buff_chime.iter().any(|n| n == OFFERED[i]);
+        let (x, y, w, h) = control.area();
+        let hover = view.touch(control).hover;
+        if hover {
+            cv.rounded((x, y, w, h), 2.0, Some([239, 236, 226, 255]), None);
+        }
+        maple_ui::check_box(cv, x + 3.0, y + (h - 14.0) / 2.0, on, hover);
+        cv.text(x + 20.0, y + h / 2.0 + 4.0, label, Ink::new(BUFF_LABEL_SIZE, INK), Anchor::LS);
+    }
+    note(cv, area, "Chime when one of these potions' buffs ends");
 }
 
 /// A check box and its label in the training block.

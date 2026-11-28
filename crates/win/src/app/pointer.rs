@@ -16,6 +16,7 @@ use maplelens_core::render::RgbaImage;
 use maplelens_core::render::drops_card::Hit;
 use maplelens_core::render::pointer::{ART_PER_UI_SCALE, TIP, parse_origin, render_game_cursor, render_pointer};
 use maplelens_core::render::theme;
+use maplelens_core::render::training_report::ReportHit;
 use maplelens_core::settings::Settings;
 use windows::Win32::Foundation::HWND;
 
@@ -39,6 +40,8 @@ type Cursor = (Arc<RgbaImage>, (f32, f32));
 pub enum Card {
     Training,
     Drops,
+    /// The session report: pressed, never dragged (it goes beside the strip).
+    Report,
 }
 
 struct Press {
@@ -47,6 +50,9 @@ struct Press {
     hit: Option<Hit>,
     /// Pressed on the EXP strip's drops button.
     button: bool,
+    /// Pressed on the strip's report button, or on a button of the report.
+    report_button: bool,
+    report_hit: Option<ReportHit>,
     at: Point,
     /// The card's top-left when pressed.
     origin: (i32, i32),
@@ -105,17 +111,21 @@ impl App {
         let was_down = std::mem::replace(&mut self.pointer.down, down);
         let training = self.training_window.rect().filter(|_| self.training_window.visible());
         let panel = self.drops.panel_rect();
+        let report = self.report.rect();
         match (was_down, down) {
             (false, true) => {
-                let card = match (panel, training) {
-                    (Some(rect), _) if rect.contains(cursor) => Some((Card::Drops, rect)),
-                    (_, Some(rect)) if rect.contains(cursor) => Some((Card::Training, rect)),
+                let card = match (panel, training, report) {
+                    (_, _, Some(rect)) if rect.contains(cursor) => Some((Card::Report, rect)),
+                    (Some(rect), _, _) if rect.contains(cursor) => Some((Card::Drops, rect)),
+                    (_, Some(rect), _) if rect.contains(cursor) => Some((Card::Training, rect)),
                     _ => None,
                 };
                 self.pointer.press = card.map(|(card, rect)| Press {
                     card,
                     hit: (card == Card::Drops).then(|| self.drops.hit_at(cursor)).flatten(),
                     button: card == Card::Training && self.over_drops_button(cursor, cards),
+                    report_button: card == Card::Training && self.over_report_button(cursor, cards),
+                    report_hit: (card == Card::Report).then(|| self.report.hit_at(cursor)).flatten(),
                     at: cursor,
                     origin: (rect.x, rect.y),
                     dragging: false,
@@ -124,7 +134,7 @@ impl App {
             (true, true) => {
                 if let Some(press) = &mut self.pointer.press {
                     let (dx, dy) = (cursor.x - press.at.x, cursor.y - press.at.y);
-                    press.dragging |= dx.abs().max(dy.abs()) as f32 > DRAG_START * scale;
+                    press.dragging |= press.card != Card::Report && dx.abs().max(dy.abs()) as f32 > DRAG_START * scale;
                     if press.dragging {
                         self.pointer.dragged = Some((press.card, (press.origin.0 + dx, press.origin.1 + dy)));
                     }
@@ -133,7 +143,7 @@ impl App {
             (true, false) => self.let_go(cursor, client, cards),
             (false, false) => {}
         }
-        let over = [training, panel, self.drops.price_rect()].into_iter().flatten().any(|r| r.contains(cursor));
+        let over = [training, panel, self.drops.price_rect(), report].into_iter().flatten().any(|r| r.contains(cursor));
         if over || self.pointer.dragged.is_some() {
             self.draw_pointer(cursor, down, scale);
         } else {
@@ -150,11 +160,25 @@ impl App {
             let settings = match card {
                 Card::Training => Settings { training_at: at, ..self.settings.clone() },
                 Card::Drops => Settings { drops_at: at, ..self.settings.clone() },
+                Card::Report => return,
             };
             return self.update_settings(settings);
         }
+        // The drops panel and the report share their place beside the strip: one at a time.
         if press.button && self.over_drops_button(cursor, cards) {
+            self.report.close();
             return self.drops.toggle();
+        }
+        if press.report_button && self.over_report_button(cursor, cards) {
+            self.drops.close();
+            return self.report.toggle();
+        }
+        if press.card == Card::Report {
+            if let Some(hit) = press.report_hit.filter(|h| self.report.hit_at(cursor) == Some(*h)) {
+                let sessions = self.training.as_ref().map_or(0, |(_, t)| t.history.len());
+                self.report.press(hit, sessions);
+            }
+            return;
         }
         if press.card != Card::Drops || self.drops.hit_at(cursor) != press.hit {
             return;

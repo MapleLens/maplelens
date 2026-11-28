@@ -155,6 +155,19 @@ impl IconSet {
         (best.error <= MAX_ERROR && rival - best.error >= MARGIN).then_some(best)
     }
 
+    /// The id of the item named `name` (as the item list spells it).
+    pub fn id_of(&self, name: &str) -> Option<u32> {
+        self.icons.iter().find(|i| i.name.eq_ignore_ascii_case(name)).map(|i| i.id)
+    }
+
+    /// Where item `id`'s icon is drawn inside `area` at UI scale `k`, if it clearly is (a buff's icon in its corner).
+    pub fn locate(&mut self, frame: &RgbImage, area: Rect, k: f32, id: u32) -> Option<Found> {
+        let index = self.icons.iter().position(|i| i.id == id)?;
+        let icon = &self.scaled(k)[index];
+        let (error, x, y) = best_place(frame, icon, area)?;
+        (error <= MAX_ERROR).then_some(Found { id, x, y, error })
+    }
+
     /// Is item `id` still drawn where it was found? (A cheap check, made instead of a new search.)
     pub fn still_there(&mut self, frame: &RgbImage, found: Found, k: f32) -> bool {
         let Some(index) = self.icons.iter().position(|i| i.id == found.id) else { return false };

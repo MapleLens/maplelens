@@ -37,6 +37,12 @@ impl App {
         if new.notify() != old.notify() {
             self.notifier.configure(new.notify());
         }
+        if new.potion_low != old.potion_low {
+            self.send_training(crate::training::TrainingCommand::PotionLow(new.potion_low));
+        }
+        if new.buff_chime != old.buff_chime {
+            self.send_training(crate::training::TrainingCommand::BuffChime(new.buff_chime.clone()));
+        }
         self.settings_window.sync(new); // the window may be open while the hotkey is pressed
     }
 
@@ -52,6 +58,7 @@ impl App {
             self.map.hide();
             self.training_window.hide();
             self.drops.hide();
+            self.report.hide();
             self.pointer.hide();
         }
     }

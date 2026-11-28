@@ -2,13 +2,13 @@
 // test hooks started by a URL parameter), feed frames to the engine, show the cards in the page and, on request, in a picture-in-picture window that floats over the game.
 // The training panel (EXP rates, potions) is drawn from the numbers the engine reads off the HUD.
 
-import { Lens } from "./lens.js?v=620e871c45df";
-import { CardView, floatingSize, openFloating } from "./cards.js?v=620e871c45df";
-import { CardFeed } from "./cardfeed.js?v=620e871c45df";
-import { Prices } from "./prices.js?v=620e871c45df";
-import { drawMapleQr } from "./mapleqr.js?v=620e871c45df";
-import { StoreBook } from "./storebook.js?v=620e871c45df";
-import { KEY_SHAPE, newKey, phoneUrl, relay, seal } from "./phone/relay.js?v=620e871c45df";
+import { Lens } from "./lens.js?v=c95ddd9140db";
+import { CardView, floatingSize, openFloating } from "./cards.js?v=c95ddd9140db";
+import { CardFeed } from "./cardfeed.js?v=c95ddd9140db";
+import { Prices } from "./prices.js?v=c95ddd9140db";
+import { drawMapleQr } from "./mapleqr.js?v=c95ddd9140db";
+import { StoreBook } from "./storebook.js?v=c95ddd9140db";
+import { KEY_SHAPE, newKey, phoneUrl, relay, seal } from "./phone/relay.js?v=c95ddd9140db";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -430,8 +430,16 @@ function showTraining(t) {
   if (t.map) parts.push(t.map_stat ? `${t.map}: +${compact(t.map_stat.gained)}` : t.map);
   if (t.percent_per_hour != null) parts.push(`${t.percent_per_hour.toFixed(1)}% of a level an hour`);
   if (session.lost) parts.push(`${compact(session.lost)} lost to deaths`);
+  const loot = session.loot;
+  if (loot?.kills) parts.push(`${loot.kills} kill${loot.kills > 1 ? "s" : ""}`);
+  if (t.net != null) parts.push(`net ${signed(t.net)} mesos${t.net_per_hour != null ? ` (${signed(t.net_per_hour)} an hour)` : ""}`);
   if (parts.length) $("t-note").textContent = parts.join(" · ");
   showPotions(t.potions);
+}
+
+/** Mesos with their sign: +45.2k, −1.2k. */
+function signed(amount) {
+  return `${amount < 0 ? "−" : "+"}${compact(Math.abs(amount))}`;
 }
 
 /** The quickslots' potions this session: each one's icon with how many were used and picked up. */
@@ -461,7 +469,8 @@ function showHistory(history) {
     const perMinute = session.active_s >= 30 ? ` · ${compact(session.gained * 60 / session.active_s)}/min` : "";
     const levels = session.levels ? ` · ${session.levels} level${session.levels > 1 ? "s" : ""}` : "";
     const where = session.maps?.length ? ` · ${[...session.maps].sort((a, b) => b.gained - a.gained)[0].map}` : "";
-    row.append(time, document.createTextNode(`+${compact(session.gained)} in ${clock(session.active_s)}${perMinute}${levels}${where}`));
+    const mesos = session.loot?.mesos ? ` · ${compact(session.loot.mesos)} mesos picked up` : "";
+    row.append(time, document.createTextNode(`+${compact(session.gained)} in ${clock(session.active_s)}${perMinute}${levels}${where}${mesos}`));
     return row;
   });
   if (rows.length) list.replaceChildren(...rows);

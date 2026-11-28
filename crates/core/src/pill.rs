@@ -30,6 +30,8 @@ const NO_DROPS_SHOW_S: f64 = 8.0;
 /// A hint whose cause ended stays this long: a cause that comes back at once (one good read under a window) changes
 /// nothing on screen.
 const LINGER_S: f64 = 2.0;
+/// A potion running low is told this long.
+const POTION_LOW_SHOW_S: f64 = 8.0;
 
 /// What the pill says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,6 +45,8 @@ pub enum Pill {
     MinimapClosed,
     /// The map is known but nothing it drops.
     NoDrops,
+    /// A quickslot potion fell under the player's number (the notice's number, so each is its own).
+    PotionLow(u64),
 }
 
 impl From<ShopStatus> for Pill {
@@ -91,6 +95,10 @@ impl PillPicker {
             return Some(Pill::Store(facts.store));
         }
         let training = facts.training?;
+        // Before the HUD hints: running out of potions mid-fight matters more than a window over the bar.
+        if let Some(low) = training.low_potion.as_ref().filter(|l| (0.0..=POTION_LOW_SHOW_S).contains(&(now - l.at))) {
+            return Some(Pill::PotionLow(low.seq));
+        }
         let seen = training.seen;
         let since = seen.since?;
         let missing_for = |at: Option<f64>| now - at.unwrap_or(since);

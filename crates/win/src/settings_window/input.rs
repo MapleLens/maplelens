@@ -72,6 +72,10 @@ impl State {
                 let up = vk == VK_RIGHT || vk == VK_UP;
                 self.set_delay(settings_view::delay_step(self.current.expand_delay_s, up));
             }
+            VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if self.focus == Some(Control::PotionLow) => {
+                let up = vk == VK_RIGHT || vk == VK_UP;
+                self.set_potion_low(settings_view::potion_low_step(self.current.potion_low, up));
+            }
             // In the corner picker the arrows go to the neighbouring corner and pick it.
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if matches!(self.focus, Some(Control::Corner(_))) => {
                 let Some(Control::Corner(at)) = self.focus else { return false };
@@ -106,7 +110,8 @@ impl State {
                 return Some(LRESULT(area as isize));
             }
             WM_SETCURSOR => {
-                let clickable = self.hover.is_some_and(|c| c != Control::Delay || !self.dragging);
+                let slider = |c: Control| matches!(c, Control::Delay | Control::PotionLow);
+                let clickable = self.hover.is_some_and(|c| !slider(c) || !self.dragging);
                 if (lparam.0 & 0xFFFF) as u32 != HTCLIENT || !clickable {
                     return None;
                 }
@@ -126,7 +131,10 @@ impl State {
                     self.tracking_leave = unsafe { TrackMouseEvent(&mut track) }.is_ok();
                 }
                 if self.dragging {
-                    self.set_delay(settings_view::delay_at(at.0));
+                    match self.pressed {
+                        Some(Control::PotionLow) => self.set_potion_low(settings_view::potion_low_at(at.0)),
+                        _ => self.set_delay(settings_view::delay_at(at.0)),
+                    }
                 }
                 self.hover = settings_view::hit(at.0, at.1, self.panel());
             }
@@ -146,6 +154,10 @@ impl State {
                     Some(Control::Delay) => {
                         self.dragging = true;
                         self.set_delay(settings_view::delay_at(at.0));
+                    }
+                    Some(Control::PotionLow) => {
+                        self.dragging = true;
+                        self.set_potion_low(settings_view::potion_low_at(at.0));
                     }
                     Some(Control::Hotkey) => self.start_capture(),
                     _ => {}

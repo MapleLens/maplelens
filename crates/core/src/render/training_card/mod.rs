@@ -4,12 +4,13 @@
 //! status bar, with a graph of the last minutes behind its numbers and the map drops' button (`strip`, `layout`,
 //! `graph`); the web draws the same strip bare to fill its box (the page's card panel, the floating window).
 
-mod graph;
+pub(crate) mod graph;
 mod layout;
 mod strip;
 
 pub use strip::{
-    FALLBACK_WIDTH, MAX_STRIP_WIDTH, MIN_STRIP_WIDTH, STRIP_HEIGHT, drops_button, on_drops_button, strip_width,
+    FALLBACK_WIDTH, MAX_STRIP_WIDTH, MIN_STRIP_WIDTH, STRIP_HEIGHT, drops_button, on_drops_button, on_report_button,
+    report_button, strip_width,
 };
 
 use super::RgbaImage;
@@ -50,6 +51,8 @@ pub struct Show {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Strip {
     pub drops: Option<Button>,
+    /// The session report's button (None: not offered).
+    pub report: Option<Button>,
     pub width: Option<u32>,
     /// Its height in pixels (the web's box); None: level with the quickslots (`STRIP_HEIGHT`).
     pub height: Option<u32>,
@@ -184,6 +187,10 @@ fn exp_section(cv: &mut Canvas<'_>, y: f32, view: &TrainingView) -> f32 {
     }
     cv.text(PAD, y, &parts.join(" · "), Ink::new(10.0, theme::TEXT_DIM), Anchor::LA);
     y += 15.0;
+    if let Some((text, gain)) = layout::mesos_line(session) {
+        cv.text(PAD, y, &text, Ink::new(10.0, if gain { theme::GOLD } else { theme::DOWN }), Anchor::LA);
+        y += 15.0;
+    }
     if let (Some(map), Some(stat)) = (&view.map, &view.map_stat) {
         let rate = (stat.active_s >= MIN_RATE_S)
             .then(|| format!(" · {}/min", format_mesos(Some(stat.gained as f64 * 60.0 / stat.active_s))));

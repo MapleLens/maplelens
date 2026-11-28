@@ -176,6 +176,13 @@ impl State {
         }
     }
 
+    fn set_potion_low(&mut self, n: u32) {
+        if n != self.current.potion_low {
+            self.current.potion_low = n;
+            self.changed();
+        }
+    }
+
     fn set_delay(&mut self, seconds: f64) {
         if seconds != self.current.expand_delay_s {
             self.current.expand_delay_s = seconds;
@@ -318,7 +325,16 @@ impl State {
                 }
                 return;
             }
-            Control::Delay => return,
+            Control::Delay | Control::PotionLow => return,
+            Control::Buff(i) => {
+                let name = maplelens_core::training::buffs::OFFERED[i].to_string();
+                match s.buff_chime.iter().position(|n| *n == name) {
+                    Some(at) => {
+                        s.buff_chime.remove(at);
+                    }
+                    None => s.buff_chime.push(name),
+                }
+            }
             Control::Check if can_check => return self.events.push(SettingsEvent::CheckUpdates),
             Control::Update if can_update => return self.events.push(SettingsEvent::Update),
             Control::Check | Control::Update => return,
