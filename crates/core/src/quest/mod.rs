@@ -6,8 +6,10 @@ pub mod book;
 pub mod data;
 pub mod drops;
 pub mod guide;
+pub mod log;
 pub mod sample;
 pub mod spawns;
+pub mod window;
 
 /// One requirement: a monster to defeat or an item to bring, `count` times.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

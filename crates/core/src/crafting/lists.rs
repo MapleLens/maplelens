@@ -72,7 +72,9 @@ pub fn short_of<'a>(book: &'a Book, levels: &Levels, held: &dyn Inventory, max_m
             let missing: Vec<(String, u64)> = recipe
                 .parts
                 .iter()
-                .filter_map(|p| p.count.checked_sub(held.count(&p.name)).filter(|m| *m > 0).map(|m| (p.name.clone(), m)))
+                .filter_map(|p| {
+                    p.count.checked_sub(held.count(&p.name)).filter(|m| *m > 0).map(|m| (p.name.clone(), m))
+                })
                 .collect();
             if missing.is_empty() || missing.len() > max_missing {
                 return None;

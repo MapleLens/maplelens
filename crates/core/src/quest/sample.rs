@@ -1,5 +1,5 @@
 //! A hand-written guide for tests and sample pictures: Jane and the Mushroom as maplestory.io, meowdb.com and the price
-//! list described it in October 2026. The seller is a placeholder, never a real player.
+//! list described it in October 2026, 12 Blue Mushrooms in. The seller is a placeholder, never a real player.
 
 use super::guide::{Gather, Guide, Hunt, Market, Seller, Source};
 use super::spawns::Spot;
@@ -23,6 +23,8 @@ pub fn sample_guide() -> Guide {
                 name: "Blue Mushroom".into(),
                 level: Some(19),
                 count: 30,
+                have: Some(12),
+                here: false,
                 spots: Some(vec![
                     spot(10_000_302, "The Blue Mushroom Forest", "Hidden Street", 16, 0.5),
                     spot(10_000_105, "The Entrance of Golem's Temple", "Victoria Road", 12, 0.5),
@@ -33,6 +35,8 @@ pub fn sample_guide() -> Guide {
                 name: "Horny Mushroom".into(),
                 level: Some(22),
                 count: 30,
+                have: Some(12),
+                here: false,
                 spots: Some(vec![
                     spot(10_000_404, "Ant Tunnel IV", "Dungeon", 41, 0.64),
                     spot(10_000_403, "Ant Tunnel III", "Dungeon", 38, 0.38),
@@ -44,11 +48,15 @@ pub fn sample_guide() -> Guide {
                 item: 4_000_016,
                 name: "Blue Mushroom Cap".into(),
                 count: 15,
+                have: None,
                 sources: Some(vec![Source {
                     mob: 16,
                     name: "Blue Mushroom".into(),
                     hunted: true,
                     spots: Some(Vec::new()),
+                    rate: Some(0.6),
+                    kills: Some(25),
+                    here: false,
                 }]),
                 market: Some(Market { price: Some(40.0), asks: 988, shops: 199 }),
                 npc_price: None,
@@ -59,11 +67,15 @@ pub fn sample_guide() -> Guide {
                 item: 4_000_019,
                 name: "Horny Mushroom Cap".into(),
                 count: 15,
+                have: None,
                 sources: Some(vec![Source {
                     mob: 19,
                     name: "Horny Mushroom".into(),
                     hunted: true,
                     spots: Some(Vec::new()),
+                    rate: Some(0.6),
+                    kills: Some(25),
+                    here: false,
                 }]),
                 market: Some(Market { price: Some(20.0), asks: 3121, shops: 743 }),
                 npc_price: None,

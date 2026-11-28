@@ -10,7 +10,8 @@ use super::Recipe;
 use crate::market::catalog::key;
 
 /// The Journal's disciplines, as the price list names them.
-pub const DISCIPLINES: [&str; 6] = ["Smithing", "Weaponcrafting", "Tailoring", "Leatherworking", "Woodcrafting", "Arcforge"];
+pub const DISCIPLINES: [&str; 6] =
+    ["Smithing", "Weaponcrafting", "Tailoring", "Leatherworking", "Woodcrafting", "Arcforge"];
 
 /// Levels by discipline; a discipline not read is not known (not level 0).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

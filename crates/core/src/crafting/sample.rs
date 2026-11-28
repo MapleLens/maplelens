@@ -11,7 +11,15 @@ fn priced(name: &str, price: f64) -> Item {
     Item { price: Some(price), price_sales: 20, ..Item::named(name) }
 }
 
-fn crafted(name: &str, price: Option<f64>, discipline: &str, level: i64, qty: i64, fee: f64, parts: Vec<CraftPart>) -> Item {
+fn crafted(
+    name: &str,
+    price: Option<f64>,
+    discipline: &str,
+    level: i64,
+    qty: i64,
+    fee: f64,
+    parts: Vec<CraftPart>,
+) -> Item {
     Item {
         price,
         price_sales: 20,
