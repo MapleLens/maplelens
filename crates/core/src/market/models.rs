@@ -31,6 +31,8 @@ pub struct CraftPart {
     pub count: i64,
     /// Market cost of one unit.
     pub each: Option<f64>,
+    /// The game's item ID, when the list gives it.
+    pub id: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +46,10 @@ pub struct Craft {
     /// cost / qty
     pub per_item: Option<f64>,
     pub parts: Vec<CraftPart>,
+    /// The crafting NPC's fee for one craft of this step alone (the list's `fees` adds the sub-crafts').
+    pub fee: Option<f64>,
+    /// Crafting EXP one craft gives.
+    pub exp: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -121,8 +127,7 @@ impl Item {
 
     /// The game's item ID: the digits after the source prefix ("basil:04010101" -> 4010101).
     pub fn game_id(&self) -> Option<u64> {
-        let digits: String = self.item_id.chars().skip_while(|c| *c != ':').filter(char::is_ascii_digit).collect();
-        digits.parse().ok()
+        game_id(&self.item_id)
     }
 
     pub fn medians(&self) -> Vec<f64> {
@@ -174,6 +179,12 @@ impl Item {
             }),
         })
     }
+}
+
+/// "basil:04010101" -> 4010101.
+fn game_id(item_id: &str) -> Option<u64> {
+    let digits: String = item_id.chars().skip_while(|c| *c != ':').filter(char::is_ascii_digit).collect();
+    digits.parse().ok()
 }
 
 fn truthy(v: &Value) -> bool {
@@ -232,6 +243,7 @@ fn craft(raw: &Value) -> Craft {
                     name: string(p, "name")?,
                     count: int(p, "count").filter(|&c| c != 0).unwrap_or(1),
                     each: num(p, "each"),
+                    id: string(p, "id").and_then(|id| game_id(&id)),
                 })
             })
             .collect()
@@ -243,5 +255,7 @@ fn craft(raw: &Value) -> Craft {
         cost: num(raw, "cost"),
         per_item: num(raw, "perItem"),
         parts,
+        fee: num(raw, "fee"),
+        exp: int(raw, "exp"),
     }
 }

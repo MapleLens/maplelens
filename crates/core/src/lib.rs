@@ -5,10 +5,12 @@
 //! to show the card.
 
 pub mod config;
+pub mod crafting;
 pub mod drops;
 pub mod geometry;
 pub mod hotkey;
 pub mod image;
+pub mod inventory;
 pub mod mapinfo;
 pub mod market;
 pub mod notify;

@@ -227,7 +227,9 @@ fn npc_floor_share_and_craft_margin() {
         qty: 500,
         cost: Some(400.0),
         per_item: Some(0.8),
-        parts: vec![CraftPart { name: "Wood".into(), count: 1, each: Some(299.5) }],
+        parts: vec![CraftPart { name: "Wood".into(), count: 1, each: Some(299.5), id: None }],
+        fee: Some(0.0),
+        exp: Some(3),
     };
     let crafted = Item { price: Some(0.5), craft: Some(craft), ..item() };
     assert!((insights::craft_margin(&crafted, None).unwrap() + 0.375).abs() < 1e-9);
