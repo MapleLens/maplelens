@@ -7,7 +7,6 @@ use std::path::PathBuf;
 
 use maplelens_core::config;
 use maplelens_core::quest::data::{names_from_json, names_to_json, spawns_from_json, spawns_to_json};
-use maplelens_core::quest::drops::{Drop, drops_from_json, drops_to_json};
 use maplelens_core::quest::spawns::MapSpawns;
 
 use crate::maps::cache::cache_dir;
@@ -18,7 +17,6 @@ pub const MOBS: &str = "mobs.json";
 const SPAWNS: &str = "spawns.json";
 const ITEMS: &str = "items.json";
 const NPCS: &str = "npcs.json";
-const DROPS: &str = "drops.json";
 
 pub struct Store {
     folder: PathBuf,
@@ -75,13 +73,5 @@ impl Store {
     pub fn save_names(&self, items: &HashMap<u32, String>, npcs: &HashMap<u32, String>) {
         self.write(ITEMS, names_to_json(items).as_bytes());
         self.write(NPCS, names_to_json(npcs).as_bytes());
-    }
-
-    pub fn drops(&self) -> HashMap<u32, (f64, Vec<Drop>)> {
-        self.read(DROPS).map(|(bytes, _)| drops_from_json(&String::from_utf8_lossy(&bytes))).unwrap_or_default()
-    }
-
-    pub fn save_drops(&self, drops: &HashMap<u32, (f64, Vec<Drop>)>) {
-        self.write(DROPS, drops_to_json(drops).as_bytes());
     }
 }

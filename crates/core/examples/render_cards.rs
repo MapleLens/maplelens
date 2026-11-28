@@ -14,10 +14,11 @@ use maplelens_core::ranking::{Rank, RankResult, Status};
 use maplelens_core::render::RgbaImage;
 use maplelens_core::render::canvas::Canvas;
 use maplelens_core::render::card::{CardSpec, Heading, render_card, render_named_card};
+use maplelens_core::render::craft_card::render_craft_card;
 use maplelens_core::render::drops_card::{Hit, PanelState, colour, render_drops_card};
 use maplelens_core::render::font::Fonts;
 use maplelens_core::render::map_card::{render_loading_card, render_map_card};
-use maplelens_core::render::quest_card::render_quest_card;
+use maplelens_core::render::quest_card::{render_quest_card, render_quest_log_card};
 use maplelens_core::render::rank_card::render_rank_card;
 use maplelens_core::render::settings_view::{self, Control, View};
 use maplelens_core::render::status_pill::render_status;
@@ -115,6 +116,23 @@ fn main() {
     save(&render_loading_card(&fonts, &map.name, 0, true, 1.0), &out.join("map_failed.png"));
     save(&render_quest_card(&fonts, &sample_guide(), 1.0), &out.join("quest_card.png"));
     save(&render_quest_card(&fonts, &sample_loading(), 1.0), &out.join("quest_loading.png"));
+    let mut other = sample_loading();
+    other.name = "A Letter from Home".into();
+    other.hunts.truncate(1);
+    other.hunts[0].have = Some(3);
+    other.hunts[0].here = true;
+    let log = render_quest_log_card(&fonts, Some(&sample_guide()), &[other, sample_loading()], 1.0);
+    save(&log, &out.join("quest_log_card.png"));
+    let book = maplelens_core::crafting::Book::new(&maplelens_core::crafting::sample::sample_recipes());
+    let mut held = maplelens_core::inventory::Counts::new();
+    for (item, n) in
+        [("Iron Ore", 12), ("Iron Ingot", 1), ("Screw", 15), ("Processed Leather", 1), ("Processed Wood", 4)]
+    {
+        held.set(item, n);
+    }
+    let journal = ["Crafting Journal", "Weaponcrafting Lv. 12", "Smithing Lv. 3", "Steel Claw", "Steel Claw"];
+    let view = maplelens_core::crafting::view::craft_view(&book, &journal, &held, 2, true, false);
+    save(&render_craft_card(&fonts, &view, 1.0), &out.join("craft_card.png"));
 
     let view = View {
         version: "0.2.0",

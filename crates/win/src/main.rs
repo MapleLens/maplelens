@@ -19,6 +19,10 @@ mod elevate;
 #[cfg(windows)]
 mod game;
 #[cfg(windows)]
+mod game_windows;
+#[cfg(all(test, windows))]
+mod game_windows_tests;
+#[cfg(windows)]
 mod icon;
 #[cfg(windows)]
 mod installer;

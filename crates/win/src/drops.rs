@@ -116,6 +116,35 @@ impl DropBook {
         table
     }
 
+    /// Starts the site thread's work (the list, then gathering ahead) as the panel's first ask does: the quest card,
+    /// shown beside the Quest window the player opened, asks who drops a quest's items.
+    pub fn wake(&self) {
+        if self.asked.borrow_mut().insert(None) {
+            self.send(Want::List);
+        }
+    }
+
+    /// Every monster whose drops are known, with its drops as (the game's item ID, OSMLib's reference rate): what the
+    /// quest card turns around by item.
+    pub fn all_drops(&self) -> Vec<(Monster, Vec<(u32, Option<f64>)>)> {
+        let known = lock(&self.known);
+        known
+            .monsters
+            .iter()
+            .filter_map(|m| {
+                let rates = known.rates.get(&m.id).map_or(&[][..], Vec::as_slice);
+                let drops = meowdb::with_rates(known.drops.get(&m.id)?.clone(), rates);
+                Some((m.clone(), drops.iter().map(|d| (d.item, d.rate)).collect()))
+            })
+            .collect()
+    }
+
+    /// Every listed monster's drops are in (a quest item no monster drops then drops from none).
+    pub fn is_complete(&self) -> bool {
+        let known = lock(&self.known);
+        !known.monsters.is_empty() && known.monsters.iter().all(|m| known.drops.contains_key(&m.id))
+    }
+
     fn send(&self, want: Want) {
         if let Some(wanted) = &self.wanted {
             let _ = wanted.send(want);

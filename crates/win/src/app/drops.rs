@@ -64,6 +64,11 @@ pub struct DropsUi {
 }
 
 impl DropsUi {
+    /// NiaDB's drop lists, shared with the quest card.
+    pub fn book(&self) -> &DropBook {
+        &self.book
+    }
+
     pub fn new() -> windows::core::Result<Self> {
         Ok(Self {
             book: DropBook::new(),

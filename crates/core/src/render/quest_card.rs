@@ -18,8 +18,8 @@ const LINE_H: f32 = 14.0;
 const BOX_PAD: f32 = 4.0;
 const SECTION_H: f32 = 16.0;
 const SECTION_W: f32 = 64.0;
-/// The data on it: quests and maps, NiaDB's drop lists (written out as the site asks), OSMLib's rates, prices.
-const CREDIT: &str = "maplestory.io · NiaDB meowdb.com/msclassic/monsters · OSMLib · meso.watch";
+/// NiaDB's drop lists, written out as the site asks, and OSMLib's rates (the strip has room for no more).
+const CREDIT: &str = "NiaDB · meowdb.com/msclassic/monsters · OSMLib";
 /// Other quests in progress listed under the open one.
 const MAX_OTHERS: usize = 6;
 
@@ -290,11 +290,18 @@ mod tests {
         let waiting = gather_lines(&sample_loading().items[0]);
         assert_eq!(waiting[1].left, "Drops: reading NiaDB…");
         let done = gather_lines(&sample_guide().items[0]);
-        assert_eq!((done[1].left.as_str(), done[1].right.as_str()), ("Drops from Blue Mushroom", "1 in 1.7 · ~25 kills"));
+        assert_eq!(
+            (done[1].left.as_str(), done[1].right.as_str()),
+            ("Drops from Blue Mushroom", "1 in 1.7 · ~25 kills")
+        );
         assert_eq!((done[2].left.as_str(), done[2].right.as_str()), ("Market ~40 each", "~600 for 15"));
         assert_eq!(done[3].left, "988 listed in 199 shops");
         let hunt = hunt_lines(&sample_guide().hunts[0]);
-        assert_eq!((hunt[0].left.as_str(), hunt[0].right.as_str()), ("Blue Mushroom (Lv 19)", "12/30"), "the window's count");
+        assert_eq!(
+            (hunt[0].left.as_str(), hunt[0].right.as_str()),
+            ("Blue Mushroom (Lv 19)", "12/30"),
+            "the window's count"
+        );
         assert_eq!((hunt[1].left.as_str(), hunt[1].right.as_str()), ("The Blue Mushroom Forest", "16 spawns"));
         assert_eq!(hunt_lines(&sample_loading().hunts[0])[1].left, "Finding the best maps…");
     }

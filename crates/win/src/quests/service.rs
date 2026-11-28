@@ -1,6 +1,6 @@
 //! Quest lookups for the panel. The quest and monster lists and every map's spawns load in the background (from
-//! disk while fresh); the quest the player opens is filled in by a second thread: the quest itself, its NPC's and
-//! items' names, then meowdb.com's drops. Nothing here waits on the network while a lock is held, and `guide`
+//! disk while fresh); the quests the player has in progress are filled in by a second thread: the quest itself, its
+//! NPC's and items' names. Who drops the items comes from the drop book (NiaDB), passed in. Nothing here waits on the network while a lock is held, and `guide`
 //! builds from whatever is known so far.
 
 use std::collections::HashMap;
@@ -11,15 +11,16 @@ use maplelens_core::config;
 use maplelens_core::market::catalog::Catalog;
 use maplelens_core::quest::book::QuestBook;
 use maplelens_core::quest::data::{parse_mob_list, parse_quest, parse_quest_list};
-use maplelens_core::quest::drops::{Drop, page_for};
-use maplelens_core::quest::guide::{Guide, Lookups};
+use maplelens_core::quest::drops::Drop;
+use maplelens_core::quest::guide::{Guide, Lookups, Route};
 use maplelens_core::quest::spawns::SpawnIndex;
+use maplelens_core::quest::window::{Count, WindowRead, read_window};
 use maplelens_core::quest::{MobName, Quest, QuestName};
+use maplelens_core::vision::map_tooltip::TextLine;
 
 use super::client;
 use super::store::{MOBS, QUESTS, Store};
 use crate::net::NetError;
-use crate::paths;
 
 #[derive(Default)]
 struct State {
@@ -29,22 +30,30 @@ struct State {
     quests: HashMap<u32, Quest>,
     items: HashMap<u32, String>,
     npcs: HashMap<u32, String>,
-    /// By the game's item id, with when meowdb.com was asked (unix seconds).
-    drops: HashMap<u32, (f64, Vec<Drop>)>,
+}
+
+/// What a guide is built from besides the quest data.
+pub struct GuideInputs<'a> {
+    pub catalog: Option<&'a Catalog>,
+    /// An item's droppers, given the quest data's monsters; None while NiaDB's lists are coming in.
+    pub drops: &'a dyn Fn(u32, &HashMap<u32, MobName>) -> Option<Vec<Drop>>,
+    pub counts: &'a [Count],
+    pub here: Option<&'a str>,
+    pub route: Option<&'a dyn Route>,
 }
 
 pub struct QuestService {
     state: Mutex<State>,
-    wanted: Mutex<Option<u32>>,
+    /// Quests to fill in, the most wanted first.
+    wanted: Mutex<Vec<u32>>,
     wake: Condvar,
     store: Store,
 }
 
 impl QuestService {
     pub fn new(store: Store) -> Arc<Self> {
-        let state =
-            State { items: store.item_names(), npcs: store.npc_names(), drops: store.drops(), ..State::default() };
-        Arc::new(Self { state: Mutex::new(state), wanted: Mutex::new(None), wake: Condvar::new(), store })
+        let state = State { items: store.item_names(), npcs: store.npc_names(), ..State::default() };
+        Arc::new(Self { state: Mutex::new(state), wanted: Mutex::new(Vec::new()), wake: Condvar::new(), store })
     }
 
     /// Start the two threads: the lists and spawns, and the quest the player opens.
@@ -70,31 +79,53 @@ impl QuestService {
         !self.state().book.is_empty()
     }
 
+    /// The Quest window in a frame's OCR'd lines, its titles matched against the quest list (none matched before it
+    /// is in).
+    pub fn read_window(&self, lines: &[TextLine]) -> Option<WindowRead> {
+        read_window(lines, &self.state().book)
+    }
+
     /// The quest a read title names.
     pub fn lookup(&self, read: &str) -> Option<QuestName> {
         self.state().book.lookup(read).cloned()
     }
 
-    /// Fill in `quest` next (the one the player has open).
+    /// Fill in `quest` (a quest the player has in progress); the latest asked goes first.
     pub fn want(&self, quest: u32) {
-        *self.wanted.lock().unwrap_or_else(|e| e.into_inner()) = Some(quest);
+        if self.state().quests.contains_key(&quest) {
+            return;
+        }
+        let mut wanted = self.wanted.lock().unwrap_or_else(|e| e.into_inner());
+        wanted.retain(|q| *q != quest);
+        wanted.insert(0, quest);
         self.wake.notify_one();
     }
 
-    /// The guide as far as it is known; None until the quest itself is.
-    pub fn guide(&self, quest: u32, catalog: Option<&Catalog>) -> Option<Guide> {
+    /// The guide as far as it is known; None until the quest itself is. `drops` turns NiaDB's lists around (`None`
+    /// while they are still coming in).
+    pub fn guide(&self, quest: u32, with: &GuideInputs<'_>) -> Option<Guide> {
         let state = self.state();
         let found = state.quests.get(&quest)?;
-        let drops = |item: u32| state.drops.get(&item).map(|(_, drops)| drops.clone());
         let lookups = Lookups {
             mobs: &state.mobs,
             items: &state.items,
             npc: found.npc.and_then(|npc| state.npcs.get(&npc)).map(String::as_str),
             spawns: state.spawns.as_ref(),
-            catalog,
-            drops: &drops,
+            catalog: with.catalog,
+            drops: &|item| (with.drops)(item, &state.mobs),
+            counts: with.counts,
+            here: with.here,
+            route: with.route,
         };
         Some(Guide::build(found, &lookups))
+    }
+
+    /// The names of a known quest's monsters and items (what its counts are called).
+    pub fn requirement_names(&self, quest: u32) -> Vec<String> {
+        let state = self.state();
+        let Some(found) = state.quests.get(&quest) else { return Vec::new() };
+        let mobs = found.mobs.iter().filter_map(|n| state.mobs.get(&n.id).map(|m| m.name.clone()));
+        mobs.chain(found.items.iter().filter_map(|n| state.items.get(&n.id).cloned())).collect()
     }
 
     /// A saved answer while fresh, else asked again (a stale copy still serves when that fails).
@@ -161,17 +192,17 @@ impl QuestService {
         loop {
             let quest = {
                 let mut wanted = self.wanted.lock().unwrap_or_else(|e| e.into_inner());
-                while wanted.is_none() {
+                while wanted.is_empty() {
                     wanted = self.wake.wait(wanted).unwrap_or_else(|e| e.into_inner());
                 }
-                wanted.expect("woken with a quest")
+                wanted[0]
             };
             let complete = self.fill(quest);
             let mut wanted = self.wanted.lock().unwrap_or_else(|e| e.into_inner());
-            if complete && *wanted == Some(quest) {
-                *wanted = None;
-            } else if !complete {
-                // Something failed: try again later, unless another quest is asked for meanwhile.
+            wanted.retain(|q| *q != quest);
+            if !complete {
+                // Something failed: last in line, tried again after a pause.
+                wanted.push(quest);
                 let pause = Duration::from_secs_f64(config::MAP_RETRY_S);
                 let _ = self.wake.wait_timeout(wanted, pause);
             }
@@ -193,7 +224,7 @@ impl QuestService {
             };
         }
         let found = self.state().quests[&quest].clone();
-        self.fill_names(&found) && self.fill_drops(&found)
+        self.fill_names(&found)
     }
 
     fn fill_names(&self, quest: &Quest) -> bool {
@@ -231,47 +262,6 @@ impl QuestService {
             let state = self.state();
             self.store.save_names(&state.items, &state.npcs);
         }
-        complete
-    }
-
-    /// meowdb.com's drops for the quest's items not asked about this week: its page once, then each item's list.
-    fn fill_drops(&self, quest: &Quest) -> bool {
-        let now = paths::now_unix();
-        let missing: Vec<(u32, Option<String>)> = {
-            let state = self.state();
-            let stale =
-                |item: &u32| state.drops.get(item).is_none_or(|(at, _)| now - at > config::QUEST_DATA_MAX_AGE_S);
-            quest.items.iter().filter(|n| stale(&n.id)).map(|n| (n.id, state.items.get(&n.id).cloned())).collect()
-        };
-        if missing.is_empty() {
-            return true;
-        }
-        let pages = match client::fetch_item_pages(quest.id) {
-            Ok(pages) => pages,
-            Err(error) => {
-                crate::warn!("meowdb.com: no page for quest {}: {error}", quest.id);
-                return false;
-            }
-        };
-        let mut complete = true;
-        for (item, name) in missing {
-            // An item meowdb.com does not link drops from nothing it knows: remembered as such, not asked again.
-            let drops = match name.and_then(|name| page_for(&pages, &name)) {
-                None => Ok(Vec::new()),
-                Some(page) => client::fetch_drops(page),
-            };
-            match drops {
-                Ok(drops) => {
-                    self.state().drops.insert(item, (now, drops));
-                }
-                Err(error) => {
-                    crate::warn!("meowdb.com: no drops for item {item}: {error}");
-                    complete = false;
-                }
-            }
-        }
-        let state = self.state();
-        self.store.save_drops(&state.drops);
         complete
     }
 }

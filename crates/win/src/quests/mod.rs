@@ -1,6 +1,6 @@
-//! The quest helper: beside the game's quest window, what the quest asks for, where to hunt its monsters and how to
-//! get its items (maplestory.io's Classic World data, meowdb.com's drops, the price list). The quest window is not
-//! detected yet (it needs captures of it); `maplelens --quest NAME OUT.png` draws the panel for a named quest.
+//! The quest helper: beside the game's Quest window, what the quests in progress ask for, where to hunt their monsters
+//! and how to get their items (maplestory.io's Classic World data, NiaDB's drops, the price list).
+//! `maplelens --quest NAME OUT.png` draws the panel for a named quest.
 
 pub mod client;
 pub mod service;
@@ -24,7 +24,7 @@ const LIST_WAIT: Duration = Duration::from_secs(60);
 const GUIDE_WAIT: Duration = Duration::from_secs(300);
 const POLL: Duration = Duration::from_millis(250);
 
-/// The real service: maplestory.io and meowdb.com behind the disk cache.
+/// The real service: maplestory.io behind the disk cache.
 pub fn service() -> Arc<QuestService> {
     let service = QuestService::new(Store::standard());
     service.start();
@@ -45,7 +45,9 @@ pub fn preview(name: &str, out: &Path, catalog: &Catalog) -> Result<String, Stri
     service.want(quest.id);
     let started = Instant::now();
     let guide = loop {
-        let guide = service.guide(quest.id, Some(catalog));
+        let none = |_: u32, _: &std::collections::HashMap<u32, maplelens_core::quest::MobName>| None;
+        let with = service::GuideInputs { catalog: Some(catalog), drops: &none, counts: &[], here: None, route: None };
+        let guide = service.guide(quest.id, &with);
         match guide {
             Some(guide) if guide.is_complete() => break guide,
             // Whatever is known by then: the panel says what is still being looked up.
