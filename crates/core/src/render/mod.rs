@@ -7,6 +7,7 @@ pub mod drops_card;
 pub mod font;
 pub mod gamewin;
 pub mod glance;
+pub mod listing_badge;
 pub mod map_card;
 pub mod maple_qr;
 pub mod maple_ui;

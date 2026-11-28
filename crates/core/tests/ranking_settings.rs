@@ -97,6 +97,10 @@ fn settings_default_roundtrip_and_validation() {
         training_corner: Corner::BottomLeft,
         training_at: Some((0.25, 0.5)),
         drops_at: Some((0.75, 0.0)),
+        market: maplelens_core::market::listings::settings::MarketSettings {
+            share_listings: false,
+            ..Default::default()
+        },
     };
     assert_eq!(Settings::from_json(&wanted.to_json()), wanted);
     // Invalid fields fall back one by one; unknown ones are ignored.

@@ -15,6 +15,7 @@ pub mod deals;
 pub mod equip;
 pub mod follow;
 pub mod parse;
+pub mod settings;
 pub mod shared;
 pub mod verdict;
 

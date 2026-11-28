@@ -69,6 +69,7 @@ fn main() {
         source: "meso.watch",
     };
     save(&render_card(&fonts, &spec), &out.join("card_unknown.png"));
+    listing_badges(&fonts, &out);
     let rank = Rank {
         name: "masterball".into(),
         level: Some(27),
@@ -435,4 +436,50 @@ fn scene(fonts: &Fonts, exp_card: &RgbaImage, panel: &RgbaImage, corner: Corner)
         cv.image(x as f32, y as f32, image.width as f32, image.height as f32, (image.width, image.height, &image.data));
     }
     RgbaImage::from_canvas(&cv)
+}
+
+/// Every verdict's badge beside another player's shop rows, and a deal's pop-up card.
+fn listing_badges(fonts: &Fonts, out: &std::path::Path) {
+    use maplelens_core::market::listings::deals::{Deal, Outcome};
+    use maplelens_core::market::listings::verdict::{Judgement, Verdict};
+    use maplelens_core::render::listing_badge::{render_badge, render_deal};
+    let verdicts = [
+        (Verdict::GreatDeal, Some(-0.42), None),
+        (Verdict::GoodDeal, Some(-0.18), None),
+        (Verdict::Fair, Some(0.04), None),
+        (Verdict::AboveMarket, Some(0.31), None),
+        (Verdict::Overpriced, Some(1.2), None),
+        (Verdict::Sold, None, None),
+        (Verdict::CheckStats, None, None),
+        (Verdict::NpcFlip, Some(-0.1), Some(12_500.0)),
+        (Verdict::PricedLow, Some(-0.2), None),
+        (Verdict::PricedFair, Some(0.0), None),
+        (Verdict::PricedHigh, Some(0.25), None),
+    ];
+    for (verdict, off, profit) in verdicts {
+        let judged = Judgement { verdict, off, reference: Some(1000.0), profit };
+        save(&render_badge(fonts, &judged, 1.0), &out.join(format!("badge_{verdict:?}.png").to_lowercase()));
+    }
+    let deal = Deal {
+        item: "Ilbi Throwing-Stars".into(),
+        item_id: Some(2_070_006),
+        price: 2_400_000,
+        each: 2_400_000.0,
+        quantity: 1,
+        reference: Some(3_500_000.0),
+        under: Some(0.31),
+        profit: 1_100_000.0,
+        npc_flip: false,
+        shop: "Stars and more stars".into(),
+        shop_key: "0".repeat(16),
+        channel: None,
+        room: None,
+        seen: 0.0,
+        last_seen: 0.0,
+        outcome: Outcome::Listed,
+        outcome_at: None,
+    };
+    save(&render_deal(fonts, &deal, 1.5), &out.join("deal_card.png"));
+    let flip = Deal { npc_flip: true, item: "Snail Shell".into(), each: 2.0, profit: 9_000.0, ..deal };
+    save(&render_deal(fonts, &flip, 1.5), &out.join("deal_card_npc_flip.png"));
 }

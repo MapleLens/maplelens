@@ -43,6 +43,8 @@ pub struct Settings {
     /// None: the corner, and beside the training card). Picking a corner puts both back.
     pub training_at: Option<(f32, f32)>,
     pub drops_at: Option<(f32, f32)>,
+    /// Badges on shop rows, deals, the listings relay (`market::listings::settings`), kept under "market".
+    pub market: crate::market::listings::settings::MarketSettings,
 }
 
 /// A corner of the game window.
@@ -120,6 +122,7 @@ impl Default for Settings {
             training_corner: Corner::default(),
             training_at: None,
             drops_at: None,
+            market: Default::default(),
         }
     }
 }
@@ -163,6 +166,7 @@ impl Settings {
         // "map_drops" (0.2.x) is ignored: the panel opens from the EXP card's button now, never by itself.
         settings.training_at = fraction(raw.get("training_at"));
         settings.drops_at = fraction(raw.get("drops_at"));
+        settings.market = crate::market::listings::settings::MarketSettings::from_value(raw.get("market"));
         if let Some(corner) = raw.get("training_corner").and_then(Value::as_str).and_then(Corner::from_key) {
             settings.training_corner = corner;
         }
@@ -214,6 +218,7 @@ impl Settings {
         map.insert("discord_webhook".into(), json!(self.discord_webhook));
         map.insert("telegram_webhook".into(), json!(self.telegram_webhook));
         map.insert("phone_key".into(), json!(self.phone_key));
+        map.insert("market".into(), self.market.to_value());
         serde_json::to_string_pretty(&Value::Object(map)).unwrap_or_default()
     }
 }
