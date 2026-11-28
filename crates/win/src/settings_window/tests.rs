@@ -157,6 +157,22 @@ fn the_slider_sets_the_delay_where_it_is_pressed() {
 }
 
 #[test]
+fn the_deal_slider_sets_the_threshold_by_press_and_arrows() {
+    let window = opened();
+    let (x, y, w, h) = Control::DealUnder.area();
+    click_at(window.hwnd(), (x + w - 1.0, y + h / 2.0));
+    let defaults = Settings::default();
+    let at = |percent| Settings {
+        market: MarketSettings { min_under_percent: percent, ..defaults.market },
+        ..defaults.clone()
+    };
+    let high = maplelens_core::market::listings::settings::MIN_UNDER_RANGE.1;
+    assert_eq!(window.take_events(), [SettingsEvent::Changed(at(high))]);
+    key(window.hwnd(), VK_LEFT.0);
+    assert_eq!(window.take_events(), [SettingsEvent::Changed(at(high - 1))]);
+}
+
+#[test]
 fn the_hotkey_box_listens_until_a_combo_escape_or_backspace() {
     let window = opened();
     let hwnd = window.hwnd();

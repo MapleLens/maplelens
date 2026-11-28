@@ -3,6 +3,7 @@
 
 mod panel;
 
+use crate::market::listings::settings::MIN_UNDER_RANGE;
 use crate::notify::pairing::{Pairing, Panel, Route};
 use crate::notify::{discord, telegram};
 use crate::render::RgbaImage;
@@ -14,7 +15,7 @@ use crate::render::theme::with_alpha;
 use crate::settings::{Corner, EXPAND_DELAY_RANGE_S, Settings, delay_text};
 
 /// Size in design units (device pixels at 96 DPI).
-pub const SIZE: (f32, f32) = (380.0, 750.0);
+pub const SIZE: (f32, f32) = (380.0, 780.0);
 const LABEL_W: f32 = 80.0;
 const VALUE_X: f32 = PAD + LABEL_W + 4.0;
 const VALUE_W: f32 = SIZE.0 - PAD - VALUE_X;
@@ -54,7 +55,11 @@ const PICKER_BAR_SHARE: f32 = 0.34;
 /// Other players' shops: badges and deal pop-ups, and sharing the listings read.
 const MARKET_Y: f32 = TRAINING_Y + TRAINING_H + 24.0;
 const MARKET_SWITCH_W: f32 = 128.0;
-const UPDATES_Y: f32 = MARKET_Y + ROW_H + 24.0;
+/// The block: the switches, then the deal threshold's slider under them.
+const MARKET_H: f32 = 2.0 * ROW_H + 4.0;
+/// Room right of the deal slider for its value ("15% under").
+const MARKET_VALUE_W: f32 = 112.0;
+const UPDATES_Y: f32 = MARKET_Y + MARKET_H + 24.0;
 const NOTIFY_Y: f32 = UPDATES_Y + ROW_H + 5.0;
 const NOTIFY_STORE_Y: f32 = NOTIFY_Y + ROW_H + 5.0;
 const WEBHOOK_Y: f32 = NOTIFY_STORE_Y + ROW_H + 5.0;
@@ -85,6 +90,8 @@ pub enum Control {
     MarketBadges,
     /// Upload the listings read and read the shared figures back.
     ShareListings,
+    /// How far under the price a listing must be to count as a deal.
+    DealUnder,
     AutoUpdate,
     /// Tell about sold items.
     NotifySales,
@@ -116,7 +123,7 @@ pub enum Control {
 
 impl Control {
     /// Tab order.
-    pub const ORDER: [Self; 27] = [
+    pub const ORDER: [Self; 28] = [
         Self::Overlay,
         Self::StatusBar,
         Self::Startup,
@@ -130,6 +137,7 @@ impl Control {
         Self::Corner(Corner::BottomRight),
         Self::MarketBadges,
         Self::ShareListings,
+        Self::DealUnder,
         Self::AutoUpdate,
         Self::NotifySales,
         Self::NotifyStore,
@@ -174,6 +182,7 @@ impl Control {
                 let x = VALUE_X + 6.0 + MARKET_SWITCH_W;
                 (x, MARKET_Y + 1.0, SIZE.0 - PAD - 2.0 - x, ROW_H - 2.0)
             }
+            Self::DealUnder => (VALUE_X + 8.0, MARKET_Y + ROW_H + 2.0, VALUE_W - 16.0 - MARKET_VALUE_W, ROW_H),
             Self::AutoUpdate => row(UPDATES_Y),
             Self::NotifySales => row(NOTIFY_Y),
             Self::NotifyStore => row(NOTIFY_STORE_Y),
@@ -233,6 +242,19 @@ pub fn is_title(x: f32, y: f32) -> bool {
 pub fn delay_at(x: f32) -> f64 {
     let fraction = f64::from(maple_ui::slider_fraction(Control::Delay.area(), x));
     (fraction * EXPAND_DELAY_RANGE_S.1 * SLIDER_STEPS).round() / SLIDER_STEPS
+}
+
+/// The deal threshold (percent under the price) a click or drag at design x sets.
+pub fn deal_under_at(x: f32) -> u32 {
+    let (low, high) = MIN_UNDER_RANGE;
+    let fraction = maple_ui::slider_fraction(Control::DealUnder.area(), x);
+    (low as f32 + fraction * (high - low) as f32).round() as u32
+}
+
+/// The deal threshold one arrow-key step from `now`.
+pub fn deal_under_step(now: u32, up: bool) -> u32 {
+    let (low, high) = MIN_UNDER_RANGE;
+    if up { (now + 1).min(high) } else { now.saturating_sub(1).max(low) }
 }
 
 /// The delay one arrow-key step from `now`.
@@ -428,11 +450,18 @@ fn training(cv: &mut Canvas<'_>, view: &View<'_>) {
 /// Other players' shops: the badges and deal pop-ups, and sharing what is read (never a name).
 fn market(cv: &mut Canvas<'_>, view: &View<'_>) {
     let s = &view.settings.market;
-    let area = (VALUE_X, MARKET_Y, VALUE_W, ROW_H);
+    let area = (VALUE_X, MARKET_Y, VALUE_W, MARKET_H);
     gamewin::pill(cv, (PAD, MARKET_Y, LABEL_W, ROW_H), "SHOPS", 11.0);
     field(cv, area, false, false);
     switch(cv, view, Control::MarketBadges, s.badges, "Badges & deals");
     switch(cv, view, Control::ShareListings, s.share_listings, "Share listings");
+    let (low, high) = MIN_UNDER_RANGE;
+    let fraction = (s.min_under_percent.saturating_sub(low)) as f32 / (high - low) as f32;
+    let slider = Control::DealUnder.area();
+    maple_ui::slider(cv, slider, fraction, TICKS, view.touch(Control::DealUnder));
+    let value = format!("Deal: {}% under", s.min_under_percent);
+    let right = area.0 + area.2 - 8.0;
+    cv.text(right, slider.1 + ROW_H / 2.0 + 4.0, &value, Ink::new(11.5, INK).bold(), Anchor::RS);
     note(cv, area, "Shared: items and prices only, never names (see Privacy)");
 }
 

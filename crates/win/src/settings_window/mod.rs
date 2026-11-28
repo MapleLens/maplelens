@@ -176,6 +176,13 @@ impl State {
         }
     }
 
+    fn set_deal_under(&mut self, percent: u32) {
+        if percent != self.current.market.min_under_percent {
+            self.current.market.min_under_percent = percent;
+            self.changed();
+        }
+    }
+
     fn set_delay(&mut self, seconds: f64) {
         if seconds != self.current.expand_delay_s {
             self.current.expand_delay_s = seconds;
@@ -324,7 +331,7 @@ impl State {
                 }
                 return;
             }
-            Control::Delay => return,
+            Control::Delay | Control::DealUnder => return,
             Control::Check if can_check => return self.events.push(SettingsEvent::CheckUpdates),
             Control::Update if can_update => return self.events.push(SettingsEvent::Update),
             Control::Check | Control::Update => return,

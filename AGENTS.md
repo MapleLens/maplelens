@@ -660,11 +660,13 @@ those offsets. Everything after it is built and tested on hand-written pages. `-
   `market.share_listings`, on by default, said in the settings window and on the privacy page. The relay is `relay/listings`
   (built apart, against the same fixed API); while it is down the client fails quietly (one log line).
 - Settings live under "market" in settings.json (`MarketSettings`): `badges`, `deal_popups`, `deal_sound`,
-  `min_profit`, `min_under_percent` (5-60), `share_listings`; the settings window's SHOPS row has two of them (Badges &
-  deals sets badges and pop-ups together; Share listings).
+  `min_profit`, `min_under_percent` (5-60), `share_listings`; the settings window's SHOPS block has two switches (Badges &
+  deals sets badges and pop-ups together; Share listings) and a slider for `min_under_percent`; `min_profit` and
+  `deal_sound` are in the file only.
 - Badges are drawn at the UI scale (they sit against the game's window, like the rank panel), all of a page in one
   layered window, each just right of its row and only where it fits inside the client; the deal card at `card_scale`.
-- Not done: the row reader (above), a star button, tooltip stat reading, channel/room, the browser engine.
+- Not done: the row reader (above), a star button, tooltip stat reading (the saved tooltip captures hold only the top
+  120 px: no stat lines), channel/room, the browser engine.
 
 ## The site's origin holds secrets
 
