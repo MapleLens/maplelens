@@ -11,6 +11,8 @@ use crate::render::map_card::fit_text;
 use crate::render::theme;
 
 const BACK: (f32, f32, f32, f32) = (PAD - 2.0, 7.0, 54.0, 18.0);
+/// "Where to hunt": the map guide's way to the nearby map with most of this monster, right of the spawns line.
+const HUNT: (f32, f32, f32, f32) = (super::CARD_WIDTH - PAD - 72.0, INFO_Y + 27.0, 72.0, 15.0);
 const BIG: f32 = 40.0;
 const INFO_Y: f32 = 32.0;
 const INFO_X: f32 = PAD + BIG + 8.0;
@@ -66,8 +68,9 @@ pub(super) fn draw<'f>(
     }
     let stats = format!("HP {} · EXP {}", group_thousands(mob.hp as i64), group_thousands(mob.exp as i64));
     cv.text(INFO_X, INFO_Y + 19.0, &stats, Ink::new(10.0, theme::TEXT_DIM), Anchor::LA);
-    let spawns = format!("{} spawn point{} on this map", mob.count, if mob.count == 1 { "" } else { "s" });
+    let spawns = format!("{} spawn point{} here", mob.count, if mob.count == 1 { "" } else { "s" });
     cv.text(INFO_X, INFO_Y + 32.0, &spawns, Ink::new(10.0, theme::TEXT_FAINT), Anchor::LA);
+    hunt(&mut cv, state.hover == Some(Hit::Hunt));
     let label = format!("ALL DROPS · {}", mob.drops.len());
     cv.text(PAD, LABEL_Y, &label, Ink::new(9.0, theme::TEXT_FAINT).bold(), Anchor::LA);
     for (i, drop) in mob.drops[..shown].iter().enumerate() {
@@ -93,10 +96,23 @@ fn back(cv: &mut Canvas<'_>, lit: bool) {
     cv.text(x + 18.0, cy, "Back", Ink::new(10.0, theme::TEXT).bold(), Anchor::LM);
 }
 
+/// The "Where to hunt" chip, lit under the pointer.
+fn hunt(cv: &mut Canvas<'_>, lit: bool) {
+    let (x, y, w, h) = HUNT;
+    let (fill, edge, ink) =
+        if lit { (LIT, theme::TEXT, theme::TEXT) } else { (theme::CHIP_FILL, theme::CHIP_EDGE, theme::GOLD) };
+    cv.rounded((x, y, w, h), 4.0, Some(fill), Some(edge));
+    let left = x + (w - cv.measure("Where to hunt", 9.0, true)) / 2.0;
+    cv.text(left, y + h / 2.0, "Where to hunt", Ink::new(9.0, ink).bold(), Anchor::LM);
+}
+
 pub(super) fn hit(drops: &MapDrops, index: usize, state: PanelState, x: f32, y: f32) -> Option<Hit> {
-    let (bx, by, bw, bh) = BACK;
-    if x >= bx && x < bx + bw && y >= by && y < by + bh {
+    let inside = |(bx, by, bw, bh): (f32, f32, f32, f32)| x >= bx && x < bx + bw && y >= by && y < by + bh;
+    if inside(BACK) {
         return Some(Hit::Back);
+    }
+    if inside(HUNT) {
+        return Some(Hit::Hunt);
     }
     let mob = &drops.mobs[index];
     let (shown, _) = layout(mob.drops.len(), !mob.credit.is_empty(), state.height);
@@ -119,6 +135,9 @@ pub(super) fn slot_centre(drop: usize) -> (f32, f32) {
     let (x, y) = slot_at(drop);
     (x + SLOT / 2.0, y + SLOT / 2.0)
 }
+
+#[cfg(test)]
+pub(super) const HUNT_CENTRE: (f32, f32) = (HUNT.0 + HUNT.2 / 2.0, HUNT.1 + HUNT.3 / 2.0);
 
 #[cfg(test)]
 pub(super) const BACK_CENTRE: (f32, f32) = (BACK.0 + BACK.2 / 2.0, BACK.1 + BACK.3 / 2.0);

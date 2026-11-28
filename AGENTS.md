@@ -126,13 +126,17 @@ crates/core/src/          platform-free; everything here is unit-testable
                           insights, format, time (ISO-8601 without a date crate), sample
   ranking/                classicrank.com model, URL, response parsing, RankCache (pacing is the caller's)
   render/                 canvas (tiny-skia + ab_glyph, Ink text style), theme, font, card, glance, details,
-                          origin, range_bar, gamewin, rank_card, status_pill, map_card, maple_qr, training_card -> RgbaImage;
+                          origin, range_bar, gamewin, rank_card, status_pill, map_card, maple_qr, training_card,
+                          guide_card -> RgbaImage;
                           maple_ui (game-style buttons, check boxes, slider), settings_view (the settings window:
                           picture + hit-testing; panel.rs: the phone's pairing panel)
   pipeline/               Screen trait + FrameScreen; HoverDetector (hover/elsewhere.rs: pushed-up tooltips and the
                           no-mouse search), InfoDetector, MapScanner (map.rs)
   mapinfo/                map helper data: models, resolve (OCR title -> map), vote (settles noisy reads), data
-                          (maplestory.io JSON and the disk cache format, shared with 0.1.x)
+                          (maplestory.io JSON and the disk cache format, shared with 0.1.x; portals since version 3)
+  route/                  the portal graph (graph: places, exits, rides) and the way between two maps; Journey
+  guide/                  the map guide: stats (character, classic hit and damage formulas), rating (EXP an hour on
+                          a map), boss (timers per channel), prefs (guide.json); ranking the better maps
   shop/                   Store Permit watcher: markers (the button pair and the Sold Items close box, by colour, and
                           the UI scale), layout (anchors, offsets, View: reference pixels read off the frame as
                           captured), buttons (whose store, open?), lines (column-ink text compare), soldlist,
@@ -153,8 +157,10 @@ crates/win/src/           the Windows app (only this crate talks to Win32)
   game.rs                 game window, client rect, foreground, cursor, DPI awareness
   capture.rs              GdiScreen (BitBlt), layered.rs (overlay window), tray.rs, winclass.rs, startup.rs (Run key), ocr.rs (Windows.Media.Ocr), net.rs (ureq),
                           log.rs, paths.rs, icon.rs, screenshot.rs
-  maps/                   map helper: scanner thread, maplestory.io client, sprite and map caches, lookup service;
-                          app/map.rs: the card. ocr.rs also reads whole lines with positions (CachedLines)
+  maps/                   map helper: scanner thread, maplestory.io client, sprite and map caches, lookup service,
+                          world (every cached map and the route's graph, on its own thread);
+                          app/map.rs: the card; app/guide.rs + guide_view.rs: the map guide. ocr.rs also reads whole
+                          lines with positions (CachedLines)
   phone.rs                the phone pairing's relay requests (a thread); app/phone.rs: its presses and answers
   shop.rs, wgc.rs         the shop watcher thread (and `--shop`), fed by Windows Graphics Capture; app/status.rs:
                           the status pill
@@ -346,6 +352,67 @@ in an old settings.json. Windows only for now.
 - The list: every monster as a tile on top, then the map's ten dearest worthy drops (5 to a row). Over the cards the
   game's own cursor is drawn (maplestory.io's `UI/Basic.img/Cursor` frames 0 and 12, downloaded once into
   `cache\cursor`, never committed) at the game's art size, UI scale x 1.5625; `render::pointer`'s arrow until then.
+
+## Map guide (`core/src/guide`, `core/src/route`, `render/guide_card`)
+
+A sibling of the drops panel, with its interaction model: the EXP strip's compass button (`guide_button`, left of the
+bag, or in its place when the map has no drops; offered while the minimap's map is read) opens it, its X closes it,
+and it never opens by itself (a route started from the drops panel opens it: the player asked). Unlike the panel it
+stays when the strip goes: a map change ends the session and hides the strip, and a route leads through maps and
+towns where none runs. It sits off the strip as the panel does, beside the panel when both are open, in the strip's
+corner while there is no strip, or where it was dragged. Its state is its own file, `guide.json` (`guide::prefs`: the
+level and job set on the card, where it was dragged, the boss windows set by hand, the boss timers), so the
+settings' shape is untouched. Windows only for now (below, "The browser").
+- **Rating** (`guide::rating`, `guide::stats`): EXP an hour on a map for a character. Until the player has 5 minutes
+  on a map (`MEASURED_MIN_S`; sessions newest first, the one being played leading, read from training.json once a
+  minute), an estimate: the map's monsters killed in proportion to their spawn points, each kill its attacks
+  (`seconds_to_kill`) plus walking (1.2 s a kill on a map of 30 spawns, more on a sparser one, at most 4 s); bosses,
+  event monsters and monsters 15+ levels above left out. The classic formulas, written from their public
+  descriptions: a sure hit needs (55 + 2 x levels above) x avoid / 15 accuracy, under 41% of that nothing hits, linear
+  between; defence takes off 55% of itself (the middle of 50-60%), 1% damage a level the monster is above; a
+  magician's spells miss only monsters above its level (2% a level). The EXP rate is taken as 1x. Estimates rank the
+  maps; the player's own rate (gold on the card, "yours") replaces a map's number. On the real data (`live_map_guide`)
+  a level 20 warrior's best is ~30k an hour (Pig Town, Excavation Site I), a level 50 thief's ~170k (The Forest of
+  Evil); not checked against play yet.
+- **The character** (`stats::CharacterStats`): level, job, accuracy, damage range, the usual attack's multiple and
+  targets, attack time. `CharacterReading` is what the Character Info window gives (the character session's reader;
+  `GuideUi::set_character`); what it lacks comes from `typical(job, level)`: every point in the main stat but what
+  the secondary needs, a weapon of the level, mastery from 10% to 60% between 30 and 50, the job's usual skill. A
+  magician's read damage range is ignored (it is the weapon's, spells come from INT). Until a reading exists the
+  card's − / + and job buttons set the level and job ("set your level" until pressed; level 10 Beginner stands in).
+- **Drops an hour**: the kills times what the drop book already knows a kill is worth (OSMLib's reference rates times
+  the market price, `DropBook::value_of`, which asks NiaDB for nothing: rating every map must never fetch).
+- **Better maps** (`guide::better`): the three best that beat this map by 10% and can be reached from it (KPQ stages,
+  reached only through an NPC, never are), each with its number of maps away. Pressed, its route starts.
+- **Route** (`route`): a place per street and name (maps sharing them, GMS v40's copy and MCW's, are one place: every
+  copy's portals are tried), an exit per portal leading to a known map (the visible one kept over a hidden one), and
+  the rides whose stands the data shows: a Regular Cab between the towns that have one (MCW: Henesys, Ellinia, Kerning
+  City, Perion, Sleepywood; Lith Harbor's is a VIP Cab, not joined) and Shanks's boat from Southperry to Lith Harbor,
+  one way. The destinations of rides are written here, not data: check them live. A ride costs 4 portals, so a short
+  walk wins. A portal is named by its third of the map's width (`vrBounds`, else the minimap's): "Right portal →
+  Henesys Hunting Ground II", "Hidden portal, middle"; one-way portals are as the data has them (no exit is invented
+  backwards). `Journey` works the route out again from every map the player reaches (a wrong portal costs nothing),
+  says "You have arrived" for 10 s and ends. Other cards choose a destination with `route::to` (two `Location`s) or
+  `GuideUi::route_to`; the drops panel's monster page has "Where to hunt" (`guide::monster_map`: of the maps with
+  that monster at most 3 portals further than the nearest, the one with most spawn points).
+- **Data**: maplestory.io, as the map helper: `map/{id}`'s `portals` (type 2 drawn, `toMap` 999999999 nowhere),
+  `vrBounds` / `miniMap`, and the monsters' `evasion`, `physicalDefense`, `magicDefense` and MCW's `isBoss`. The map
+  cache's version is 3 (version 2 files, the Python version's too, still answer a hover; the prefetch downloads them
+  again). The prefetch takes MapleStory Classic World's 347 maps first (the guide is made of them), then Victoria
+  Island's classic-era ones. `maps::world` builds the graph from every map on disk on its own thread (started once the
+  minimap names a map), again when the cache changes. Credit on the card's foot: "Maps: maplestory.io".
+- **Boss timers** (`guide::boss`): MCW marks its bosses and places seven on maps (Mano on Thicket Around the Beach
+  III, Stumpy on Parched Land, Mushmom in Someone Else's House, Zombie Mushmom, Jr. Balrog, Shade, King Slime in the
+  KPQ). The data has no respawn times, so a window is the player's (`boss_windows` in guide.json, minutes) or learnt:
+  two kills seen on one channel make a gap (under 6 h), and the window is the shortest to the longest gap seen. A kill
+  is the boss's EXP at once on its map (at least half of it, a party sharing; more than three of the map's other
+  monsters could give) or "Killed now"; one within a minute of the last is the same kill. Timers are per channel, the
+  player's first, forgotten after a day; local only. The channel is set with the card's arrows: no capture of the
+  Change Channel window exists to read it from. `--debug` saves the game window once a minute on a boss map to
+  `debug\guide\` (candidate fixtures for that window and the card's placement; never committed).
+- **The browser** has none of it yet: the core (rating, graph, journey) is platform-free and builds for wasm, and the
+  page's policy already allows maplestory.io, but the page would have to fetch some 350 maps and 400 monsters and
+  NPCs per visit (or keep them in IndexedDB) and grow a panel for it.
 
 ## Why MapleLens runs as administrator (`win/src/elevate.rs`)
 

@@ -5,6 +5,7 @@ pub mod cache;
 pub mod client;
 pub mod prefetch;
 pub mod service;
+pub mod world;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,7 +32,7 @@ pub fn service() -> Arc<service::MapService> {
         Box::new(move || start.elapsed().as_secs_f64()),
     );
     service.spawn_worker();
-    prefetch::spawn(service.clone(), client::fetch_catalog);
+    prefetch::spawn(service.clone(), client::fetch_catalog, client::classic_ids);
     service
 }
 

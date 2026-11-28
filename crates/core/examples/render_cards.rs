@@ -99,7 +99,8 @@ fn main() {
         let pill = render_status(&fonts, hint, 1.0).expect("a visible hint");
         save(&pill, &out.join(format!("pill_{hint:?}.png").to_lowercase()));
     }
-    let mob = |id, name: &str, level, exp, hp, count| Mob { id, name: name.into(), level, exp, hp, count };
+    let mob =
+        |id, name: &str, level, exp, hp, count| Mob { id, name: name.into(), level, exp, hp, count, ..Mob::default() };
     let map = MapInfo {
         id: 104040000,
         name: "Henesys Hunting Ground I".into(),
@@ -107,6 +108,7 @@ fn main() {
         is_town: false,
         mobs: vec![mob(100101, "Blue Snail", 2, 4, 15, 9), mob(130101, "Red Snail", 4, 8, 45, 3)],
         npcs: vec![Npc { id: 1012000, name: "Athena Pierce".into(), role: "Bowman Instructor".into() }],
+        ..MapInfo::default()
     };
     save(&render_map_card(&fonts, &map, &|_, _| None, 1.0, None), &out.join("map_card.png"));
     save(&render_loading_card(&fonts, &map.name, 3, false, 1.0), &out.join("map_loading.png"));
@@ -170,6 +172,7 @@ fn main() {
     phone_steps(&fonts, &out, &view);
     let exp_card = training(&fonts, &out);
     map_drops(&fonts, &out, &exp_card);
+    map_guide(&fonts, &out);
 }
 
 /// The phone's row and the pairing panel in each of their states.
@@ -289,7 +292,7 @@ fn training(fonts: &Fonts, out: &std::path::Path) -> RgbaImage {
     // The web's box, bare (the page's background shows through): the floating window's default at 1080p and 1200p, its
     // least at 125% (as device pixels), and the page's card panel.
     for (w, h, dpr) in [(302, 302, 1.0), (336, 336, 1.0), (350, 350, 1.25), (330, 266, 1.0)] {
-        let strip = Strip { width: Some(w), height: Some(h), bare: true, drops: None };
+        let strip = Strip { width: Some(w), height: Some(h), bare: true, ..Strip::default() };
         let show = Show { exp: true, quest: false, strip: Some(strip) };
         let card = render_training_card(fonts, &exp_only, show, 0.0, dpr).expect("box");
         save(&card, &out.join(format!("training_web_{w}x{h}.png")));
@@ -311,7 +314,7 @@ fn training(fonts: &Fonts, out: &std::path::Path) -> RgbaImage {
         let card = render_training_card(fonts, &young, show, 0.0, scale).expect("strip");
         save(&card, &out.join(format!("training_strip_no_graph_{name}.png")));
     }
-    let with = |drops| Show { strip: Some(Strip { drops, ..at_1080p.strip.unwrap() }), ..at_1080p };
+    let with = |drops| Show { strip: Some(Strip { drops, guide: drops, ..at_1080p.strip.unwrap() }), ..at_1080p };
     let card = render_training_card(fonts, &exp_only, with(Some(Button::Lit)), 0.0, scale).expect("strip");
     save(&card, &out.join("training_strip_button_lit.png"));
     let card = render_training_card(fonts, &exp_only, with(None), 0.0, scale).expect("strip");
@@ -350,6 +353,26 @@ fn strip_at(show: Show, (w, h, k): (i32, i32, f32), drops: Option<Button>) -> (S
 
 /// The map drops panel on the sample field, alone and beside the EXP card in a left and a right corner. Sprites and
 /// item icons come from `MAPLELENS_ICONS` (`mob/<id>.png`, `item/<id>.png`), by default the app's sprite cache.
+/// The map guide: the sample (a route being followed), and on a boss map with its timers.
+fn map_guide(fonts: &Fonts, out: &std::path::Path) {
+    use maplelens_core::render::guide_card::{self, BossLine, Hit as GuideHit, Tone, render_guide_card};
+    let view = guide_card::sample();
+    save(&render_guide_card(fonts, &view, Some(GuideHit::Better(0)), 1.0), &out.join("guide_card.png"));
+    let timers = vec![
+        (3, "killed 41m ago".to_string(), "up within 19m".to_string(), Tone::Soon),
+        (7, "killed 12m ago".to_string(), "due in 33m".to_string(), Tone::Plain),
+        (1, "killed 2h 10m ago".to_string(), "surely up".to_string(), Tone::Up),
+    ];
+    let boss = guide_card::GuideView {
+        map: "Thicket Around the Beach III".into(),
+        route: None,
+        boss: Some(BossLine { name: "Mano".into(), channel: 3, timers }),
+        ..view
+    };
+    save(&render_guide_card(fonts, &boss, None, 1.0), &out.join("guide_card_boss.png"));
+    save(&render_guide_card(fonts, &boss, None, 0.64), &out.join("guide_card_ideal_ratio.png"));
+}
+
 fn map_drops(fonts: &Fonts, out: &std::path::Path, exp_card: &RgbaImage) {
     let folder = std::env::var_os("MAPLELENS_ICONS").map(std::path::PathBuf::from).unwrap_or_else(|| {
         std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("MapleLens/cache/icons")

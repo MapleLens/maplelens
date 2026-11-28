@@ -113,6 +113,13 @@ impl DropsUi {
         }
     }
 
+    /// The monster whose page is open, by name.
+    pub fn page_monster(&self) -> Option<String> {
+        let (id, _) = self.page?;
+        let (drops, ..) = self.drawn.as_ref()?;
+        drops.mobs.iter().find(|m| m.id == id).map(|m| m.name.clone())
+    }
+
     pub fn close_page(&mut self) {
         self.page = None;
     }
@@ -133,6 +140,16 @@ impl DropsUi {
     pub fn close(&mut self) {
         self.open = false;
         self.page = None;
+    }
+
+    /// What `mob`'s drops are worth a kill at `prices`, as far as the drop book knows (nothing is asked of the site).
+    pub(super) fn drop_value(&self, mob: &maplelens_core::mapinfo::Mob, prices: &HashMap<u32, f64>) -> Option<f64> {
+        self.book.value_of(mob, |id| prices.get(&id).copied())
+    }
+
+    /// Counts what the drop book has learnt.
+    pub(super) fn book_generation(&self) -> u64 {
+        self.book.generation()
     }
 
     /// The panel was put together for map `id` and nothing it drops is known.

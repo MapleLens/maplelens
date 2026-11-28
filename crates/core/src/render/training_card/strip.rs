@@ -65,6 +65,18 @@ pub fn drops_button(width: f32) -> (f32, f32, f32, f32) {
     (width - 8.0 - BUTTON.0, HEADER_Y - BUTTON.1 / 2.0, BUTTON.0, BUTTON.1)
 }
 
+/// The map guide's button: left of the drops' button, or in its place when the strip has none.
+pub fn guide_button(width: f32, drops: bool) -> (f32, f32, f32, f32) {
+    let (x, y, w, h) = drops_button(width);
+    if drops { (x - 4.0 - w, y, w, h) } else { (x, y, w, h) }
+}
+
+/// Is (x, y) on the map guide's button (`drops`: the strip shows the drops' button too)?
+pub fn on_guide_button(width: f32, drops: bool, x: f32, y: f32) -> bool {
+    let (bx, by, bw, bh) = guide_button(width, drops);
+    (bx..bx + bw).contains(&x) && (by..by + bh).contains(&y)
+}
+
 /// Is (x, y), in design units from the corner of a strip `width` design units wide, on the map drops' button?
 pub fn on_drops_button(width: f32, x: f32, y: f32) -> bool {
     let (bx, by, bw, bh) = drops_button(width);
@@ -91,7 +103,7 @@ pub(super) fn render(fonts: &Fonts, training: &Training, show: Show, strip: Stri
     if exp {
         let view = &training.exp;
         let shape = Shape::of(width);
-        header(&mut cv, view, &training.potions, strip.drops, shape, !strip.bare);
+        header(&mut cv, view, &training.potions, (strip.drops, strip.guide), shape, !strip.bare);
         layout::body(&mut cv, view, shape, exp_height);
         foot(&mut cv, view, exp_height - FOOT_UP);
     }
@@ -118,7 +130,14 @@ fn frame(cv: &mut Canvas<'_>, height: f32) {
 
 /// What it is (and a pause), the map when there is room (and no one else names it), the potions and the drops' button
 /// on the right.
-fn header(cv: &mut Canvas<'_>, view: &TrainingView, potions: &Potions, drops: Option<Button>, shape: Shape, map: bool) {
+fn header(
+    cv: &mut Canvas<'_>,
+    view: &TrainingView,
+    potions: &Potions,
+    (drops, guide): (Option<Button>, Option<Button>),
+    shape: Shape,
+    map: bool,
+) {
     cv.circle(PAD + 3.5, HEADER_Y, 3.5, theme::BULLET, None);
     let label = Ink::new(10.0, theme::TEXT_DIM).bold();
     let mut x = PAD + 12.0 + cv.text(PAD + 12.0, HEADER_Y, "EXP", label, Anchor::LM) + 6.0;
@@ -130,6 +149,10 @@ fn header(cv: &mut Canvas<'_>, view: &TrainingView, potions: &Potions, drops: Op
     if let Some(button) = drops {
         drops_button_at(cv, button);
         right = drops_button(cv.width).0 - 6.0;
+    }
+    if let Some(button) = guide {
+        guide_button_at(cv, button, drops.is_some());
+        right = guide_button(cv.width, drops.is_some()).0 - 6.0;
     }
     right = potions_row(cv, potions, x, right);
     if shape != Shape::Narrow
@@ -188,6 +211,22 @@ fn potions_row(cv: &mut Canvas<'_>, potions: &Potions, left: f32, right: f32) ->
         x -= 7.0;
     }
     x
+}
+
+/// The map guide's button: a compass, lit under the pointer, gold while the guide is open.
+fn guide_button_at(cv: &mut Canvas<'_>, button: Button, drops: bool) {
+    let (x, y, w, h) = guide_button(cv.width, drops);
+    let (fill, edge, ink) = match button {
+        Button::Idle => (theme::CHIP_FILL, theme::CHIP_EDGE, theme::TEXT_DIM),
+        Button::Lit => (LIT, theme::TEXT, theme::TEXT),
+        Button::On => (theme::with_alpha(theme::GOLD, 60), theme::GOLD, theme::GOLD),
+    };
+    cv.rounded((x, y, w, h), 4.0, Some(fill), Some(edge));
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    // The dial, and its needle pointing up-right: north lit, south dim.
+    cv.circle(cx, cy, 5.5, [0, 0, 0, 0], Some((ink, 1.2)));
+    cv.polygon(&[(cx + 3.5, cy - 3.5), (cx + 1.0, cy + 1.0), (cx - 1.0, cy - 1.0)], ink);
+    cv.polygon(&[(cx - 3.5, cy + 3.5), (cx + 1.0, cy + 1.0), (cx - 1.0, cy - 1.0)], theme::with_alpha(ink, 110));
 }
 
 /// The map drops' button: a little loot bag, lit under the pointer, gold while the panel is open.

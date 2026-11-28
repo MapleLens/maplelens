@@ -40,10 +40,11 @@ fn info() -> MapInfo {
         street: "Victoria Road".into(),
         is_town: false,
         mobs: vec![
-            Mob { id: 100101, name: "Blue Snail".into(), level: 2, exp: 4, hp: 15, count: 9 },
-            Mob { id: 130101, name: "Red Snail".into(), level: 4, exp: 8, hp: 45, count: 3 },
+            Mob { id: 100101, name: "Blue Snail".into(), level: 2, exp: 4, hp: 15, count: 9, ..Mob::default() },
+            Mob { id: 130101, name: "Red Snail".into(), level: 4, exp: 8, hp: 45, count: 3, ..Mob::default() },
         ],
         npcs: vec![Npc { id: 1, name: "Anne".into(), role: "Guide".into() }],
+        ..MapInfo::default()
     }
 }
 
@@ -363,4 +364,55 @@ fn live_prefetch_speed() {
         counts[2],
         start.elapsed().as_secs_f64()
     );
+}
+
+/// The map guide on MapleStory Classic World's real maps: every one fetched (about 800 requests, a minute or two),
+/// then routes between towns and fields, the boss maps, and the best maps for a few characters, printed.
+#[test]
+#[ignore = "needs the network"]
+fn live_map_guide() {
+    use maplelens_core::guide::stats::{CharacterStats, Job};
+    use maplelens_core::guide::{better, rank};
+    use maplelens_core::route::{self, step_text};
+
+    let ids = crate::maps::client::classic_ids();
+    assert!(ids.len() > 300, "the list: {}", ids.len());
+    let maps: Vec<MapInfo> = crate::maps::client::in_parallel(&ids, |&id| crate::maps::client::fetch_map(id).ok())
+        .into_iter()
+        .flatten()
+        .collect();
+    let world = crate::maps::world::World::new(maps, 1);
+    let graph = &world.graph;
+    let exits: usize = graph.places.iter().map(|p| p.exits.len()).sum();
+    println!("{} maps, {} places, {exits} exits", world.maps.len(), graph.places.len());
+    assert!(world.maps.len() > 300 && exits > 300);
+    let at = |name: &str| graph.find(&Location::new("", name)).unwrap_or_else(|| panic!("{name} not found"));
+    for (from, to) in [
+        ("Henesys", "Henesys Hunting Ground II"),
+        ("Southperry", "Perion"),
+        ("Kerning City", "Thicket Around the Beach III"),
+        ("Ellinia", "Sleepywood"),
+    ] {
+        let way = route::between(graph, at(from), at(to)).unwrap_or_else(|| panic!("no way {from} -> {to}"));
+        println!("{from} -> {to}:");
+        for step in &way.steps {
+            println!("    {} (from {})", step_text(graph, step), graph.places[step.from].name);
+        }
+    }
+    for map in world.maps.iter().filter(|m| m.mobs.iter().any(|b| b.boss)) {
+        let bosses: Vec<&str> = map.mobs.iter().filter(|b| b.boss).map(|b| b.name.as_str()).collect();
+        println!("boss map: {} : {} -> {bosses:?}", map.street, map.name);
+    }
+    for (job, level) in [(Job::Beginner, 8), (Job::Warrior, 20), (Job::Magician, 35), (Job::Thief, 50)] {
+        let stats = CharacterStats::typical(job, level);
+        let ranked = rank(graph, &world.maps, &stats, |_| None, |_| None);
+        println!("{job:?} {level}: {stats:?}");
+        for rated in ranked.iter().take(5) {
+            println!("    {:>8.0} EXP/h  {}", rated.rating.exp_per_hour, graph.places[rated.place].name);
+        }
+        let henesys = at("Henesys");
+        let offered: Vec<&str> =
+            better(graph, &ranked, Some(henesys)).iter().map(|r| graph.places[r.place].name.as_str()).collect();
+        println!("    from Henesys: {offered:?}");
+    }
 }

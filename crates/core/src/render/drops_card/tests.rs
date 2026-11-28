@@ -70,6 +70,7 @@ fn on_a_monster_s_page_every_drop_is_a_slot_and_back_is_a_button() {
     let page = PanelState { page: Some(0), ..PanelState::default() };
     let at = |(x, y): (f32, f32)| hit(&drops, page, x, y);
     assert_eq!(at(page::BACK_CENTRE), Some(Hit::Back));
+    assert_eq!(at(page::HUNT_CENTRE), Some(Hit::Hunt));
     for drop in 0..drops.mobs[0].drops.len() {
         assert_eq!(at(page::slot_centre(drop)), Some(Hit::Slot((0, drop))));
     }

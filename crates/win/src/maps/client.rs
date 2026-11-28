@@ -96,6 +96,11 @@ fn classic_catalog() -> Option<Vec<Candidate>> {
     catalog.clone()
 }
 
+/// Our ids of every map of MapleStory Classic World's list (none when it cannot be fetched).
+pub fn classic_ids() -> Vec<u32> {
+    classic_catalog().unwrap_or_default().iter().map(|c| classic_id(c.id)).collect()
+}
+
 /// Map id for a tooltip reading (the service has tried the classic-era list already): MapleStory Classic World's
 /// list, which has the maps that one lacks; then a search of the classic-era data by the whole name, then by its
 /// words (one may be misread), picking from everything found so far.
@@ -182,6 +187,9 @@ pub fn fetch_map(id: u32) -> Result<MapInfo, NetError> {
     }
     for npc in &mut outline.npcs {
         *npc = ours(api, *npc);
+    }
+    for portal in &mut outline.portals {
+        portal.to = ours(api, portal.to);
     }
     let mobs = in_parallel(&outline.mobs, |&(id, count)| mob(id, count)).into_iter().collect::<Result<Vec<_>, _>>()?;
     let npcs = in_parallel(&outline.npcs, |&id| npc(id)).into_iter().collect::<Result<Vec<_>, _>>()?;

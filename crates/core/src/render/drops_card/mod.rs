@@ -48,6 +48,8 @@ pub enum Hit {
     Mob(usize),
     /// The page's Back button.
     Back,
+    /// The page's "Where to hunt": the map guide's way to the nearby map with most of the monster.
+    Hunt,
     /// The X: the panel closes.
     Close,
 }

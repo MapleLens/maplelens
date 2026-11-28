@@ -44,10 +44,11 @@ fn info() -> MapInfo {
         street: "Victoria Road".into(),
         is_town: false,
         mobs: vec![
-            Mob { id: 100101, name: "Blue Snail".into(), level: 2, exp: 4, hp: 15, count: 9 },
-            Mob { id: 130101, name: "Red Snail".into(), level: 4, exp: 8, hp: 45, count: 3 },
+            Mob { id: 100101, name: "Blue Snail".into(), level: 2, exp: 4, hp: 15, count: 9, ..Mob::default() },
+            Mob { id: 130101, name: "Red Snail".into(), level: 4, exp: 8, hp: 45, count: 3, ..Mob::default() },
         ],
         npcs: vec![Npc { id: 1, name: "Anne".into(), role: "Guide".into() }],
+        ..MapInfo::default()
     }
 }
 
@@ -59,6 +60,7 @@ fn town(npcs: u32) -> MapInfo {
         is_town: true,
         mobs: Vec::new(),
         npcs: (0..npcs).map(|i| Npc { id: i, name: format!("Npc {i}"), role: "Role".into() }).collect(),
+        ..MapInfo::default()
     }
 }
 
@@ -373,7 +375,7 @@ fn responses_parse_into_a_map() {
 #[test]
 fn the_cache_keeps_maps_and_title_readings() {
     assert_eq!(map_from_json(&map_to_json(&info())), Some(info()));
-    assert_eq!(map_from_json(&map_to_json(&info()).replace("\"version\":2", "\"version\":1")), None);
+    assert_eq!(map_from_json(&map_to_json(&info()).replace("\"version\":3", "\"version\":1")), None);
     assert_eq!(map_from_json("{broken"), None);
     let mut index = std::collections::HashMap::new();
     index.insert(key(&Location::new("Victoria Road", "Henesys Hunting Ground I")), 104040000);
@@ -384,7 +386,8 @@ fn the_cache_keeps_maps_and_title_readings() {
 #[test]
 fn event_monsters_the_data_leaves_on_a_map_are_left_out() {
     // Henesys Hunting Ground I as the data has it: a level 20 event King Slime among its monsters.
-    let slime = Mob { id: 9_500_168, name: "King Slime".into(), level: 20, exp: 182, hp: 945, count: 1 };
+    let slime =
+        Mob { id: 9_500_168, name: "King Slime".into(), level: 20, exp: 182, hp: 945, count: 1, ..Mob::default() };
     let mut with_event = info();
     with_event.mobs.push(slime.clone());
     assert_eq!(map_from_json(&map_to_json(&with_event)), Some(info()), "a map cached with it");

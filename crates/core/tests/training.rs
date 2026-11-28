@@ -654,7 +654,7 @@ fn the_strip_reaches_the_pup_button_and_is_denser_than_the_tall_card() {
 #[test]
 fn the_webs_box_is_filled_by_a_bare_strip() {
     let training = training_after_play();
-    let in_box = |w, h| Strip { width: Some(w), height: Some(h), bare: true, drops: None };
+    let in_box = |w, h| Strip { width: Some(w), height: Some(h), bare: true, ..Strip::default() };
     let show = |w, h| Show { exp: true, quest: false, strip: Some(in_box(w, h)) };
     // The floating window's default at 1080p, its least at 125% (device pixels), the page's card panel.
     for (w, h, dpr) in [(302, 302, 1.0), (350, 350, 1.25), (419, 266, 1.0)] {

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use maplelens_core::image::decode_png_rgba;
 use maplelens_core::mapinfo::data::{
-    catalog_from_json, catalog_to_json, index_from_json, index_to_json, map_from_json, map_to_json,
+    catalog_from_json, catalog_to_json, index_from_json, index_to_json, is_current, map_from_json, map_to_json,
 };
 use maplelens_core::mapinfo::resolve::Candidate;
 use maplelens_core::mapinfo::{Location, MapInfo, resolve};
@@ -111,9 +111,9 @@ impl MapStore {
         map_from_json(&std::fs::read_to_string(self.folder.join(format!("{id}.json"))).ok()?)
     }
 
-    /// Whether the map is on disk already (the prefetch skips it).
+    /// Whether the map is on disk already, with everything this version keeps (the prefetch skips it).
     pub fn has(&self, id: u32) -> bool {
-        self.folder.join(format!("{id}.json")).exists()
+        std::fs::read_to_string(self.folder.join(format!("{id}.json"))).is_ok_and(|text| is_current(&text))
     }
 
     /// The saved list of every map, and how many seconds old it is.
