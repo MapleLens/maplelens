@@ -4,8 +4,11 @@
 mod common;
 
 use common::fonts;
+use maplelens_core::market::listings::settings::MIN_UNDER_RANGE;
 use maplelens_core::notify::pairing::Pairing;
-use maplelens_core::render::settings_view::{Control, SIZE, View, delay_at, delay_step, hit, is_title, render};
+use maplelens_core::render::settings_view::{
+    Control, SIZE, View, deal_under_at, deal_under_step, delay_at, delay_step, hit, is_title, render,
+};
 use maplelens_core::settings::{Corner, EXPAND_DELAY_RANGE_S, Settings};
 
 const KEY: &str = "AbCdEfGhIjKlMnOp.qRsTuVwXyZ0123456789-_ab";
@@ -62,6 +65,16 @@ fn the_slider_spans_the_delay_range_in_tenths() {
     assert_eq!(delay_step(1.2, true), 1.3);
     assert_eq!(delay_step(0.0, false), 0.0);
     assert_eq!(delay_step(EXPAND_DELAY_RANGE_S.1, true), EXPAND_DELAY_RANGE_S.1);
+}
+
+#[test]
+fn the_deal_slider_spans_its_range_in_whole_percents() {
+    let (x, _, w, _) = Control::DealUnder.area();
+    assert_eq!(deal_under_at(x - 50.0), MIN_UNDER_RANGE.0);
+    assert_eq!(deal_under_at(x + w + 50.0), MIN_UNDER_RANGE.1);
+    assert_eq!(deal_under_step(15, true), 16);
+    assert_eq!(deal_under_step(MIN_UNDER_RANGE.0, false), MIN_UNDER_RANGE.0);
+    assert_eq!(deal_under_step(MIN_UNDER_RANGE.1, true), MIN_UNDER_RANGE.1);
 }
 
 #[test]

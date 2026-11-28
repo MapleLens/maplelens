@@ -34,6 +34,8 @@ mod map_tests;
 #[cfg(windows)]
 mod maps;
 #[cfg(windows)]
+mod market;
+#[cfg(windows)]
 mod net;
 #[cfg(windows)]
 mod notify;

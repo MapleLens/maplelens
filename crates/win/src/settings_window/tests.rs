@@ -1,6 +1,7 @@
 //! The drawn settings window driven by window messages (as Windows would send them; no real input is made):
 //! every control reports what the app needs.
 
+use maplelens_core::market::listings::settings::MarketSettings;
 use maplelens_core::render::settings_view::Control;
 use maplelens_core::settings::{Corner, EXPAND_DELAY_RANGE_S, Settings};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -65,6 +66,14 @@ fn check_boxes_flip_their_setting() {
         (Control::NotifySales, Settings { notify_sales: !defaults.notify_sales, ..defaults.clone() }),
         (Control::NotifyStore, Settings { notify_store: !defaults.notify_store, ..defaults.clone() }),
         (Control::TrainingExp, Settings { training_card: !defaults.training_card, ..defaults.clone() }),
+        (Control::MarketBadges, {
+            let market = MarketSettings { badges: false, deal_popups: false, ..defaults.market };
+            Settings { market, ..defaults.clone() }
+        }),
+        (Control::ShareListings, {
+            let market = MarketSettings { share_listings: false, ..defaults.market };
+            Settings { market, ..defaults.clone() }
+        }),
     ] {
         window.sync(defaults.clone());
         click(hwnd, control);
@@ -145,6 +154,22 @@ fn the_slider_sets_the_delay_where_it_is_pressed() {
     click_at(window.hwnd(), (x + w - 1.0, y + h / 2.0));
     let high = Settings { expand_delay_s: EXPAND_DELAY_RANGE_S.1, ..Settings::default() };
     assert_eq!(window.take_events(), [SettingsEvent::Changed(high)]);
+}
+
+#[test]
+fn the_deal_slider_sets_the_threshold_by_press_and_arrows() {
+    let window = opened();
+    let (x, y, w, h) = Control::DealUnder.area();
+    click_at(window.hwnd(), (x + w - 1.0, y + h / 2.0));
+    let defaults = Settings::default();
+    let at = |percent| Settings {
+        market: MarketSettings { min_under_percent: percent, ..defaults.market },
+        ..defaults.clone()
+    };
+    let high = maplelens_core::market::listings::settings::MIN_UNDER_RANGE.1;
+    assert_eq!(window.take_events(), [SettingsEvent::Changed(at(high))]);
+    key(window.hwnd(), VK_LEFT.0);
+    assert_eq!(window.take_events(), [SettingsEvent::Changed(at(high - 1))]);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 mod drops;
 mod follow;
 mod map;
+mod market;
 mod phone;
 mod pointer;
 mod settings;
@@ -134,6 +135,8 @@ pub struct App {
     drops: drops::DropsUi,
     /// The pointer drawn over those cards, and their presses and drags.
     pointer: pointer::PointerUi,
+    /// Badges beside shop rows and the deal pop-up.
+    market: market::MarketUi,
     /// The game's UI scale as the hover thread measured it off the status bar.
     ui: Arc<maplelens_core::geometry::UiScale>,
     confirmed: Option<String>,
@@ -200,13 +203,21 @@ impl App {
         let shop_book = book.clone();
         let (shop_notifier, shop_catalog) = (notifier.clone(), catalog.clone());
         let (shop_tx, shop_events) = mpsc::channel();
+        let (market_tx, market_events) = mpsc::channel();
+        let market_settings = Arc::new(Mutex::new(settings.market));
+        let market_watch = crate::market::MarketWatch::new(
+            catalog.clone(),
+            market_settings.clone(),
+            Some(market_tx),
+            Some(notifier.clone()),
+        );
         std::thread::Builder::new()
             .name("shop-watcher".into())
             .spawn(move || {
                 shop::run(
                     ui,
                     Some(shop_tx),
-                    shop::Emit::new(debug, debug, Some(shop_notifier)).with_book(shop_book),
+                    shop::Emit::new(debug, debug, Some(shop_notifier)).with_book(shop_book).with_market(market_watch),
                     shop_catalog,
                 );
             })
@@ -261,6 +272,7 @@ impl App {
             training_card: None,
             drops: drops::DropsUi::new()?,
             pointer: pointer::PointerUi::new()?,
+            market: market::MarketUi::new(market_events, market_settings)?,
             ui: app_ui,
             confirmed: None,
             enabled,
@@ -395,6 +407,9 @@ impl App {
         }
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_training())).is_err() {
             crate::error!("training card tick failed");
+        }
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_market())).is_err() {
+            crate::error!("market badges tick failed");
         }
         // After the training card: the panel goes beside it, where it was just put.
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_drops())).is_err() {

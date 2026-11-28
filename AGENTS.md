@@ -123,7 +123,8 @@ crates/core/src/          platform-free; everything here is unit-testable
                           digits, exact at Ideal Ratio, sampled at each pixel's centre when scaled); item_icon.rs: which
                           item an icon is (colour match over its solid pixels)
   market/                 models (Item::from_raw), snapshot, catalog (exact / fuzzy / '?' wildcard),
-                          insights, format, time (ISO-8601 without a date crate), sample
+                          insights, format, time (ISO-8601 without a date crate), sample; listings/: other players'
+                          shops (follow, verdict, deals, alerts, equip, shared: the listings relay client)
   ranking/                classicrank.com model, URL, response parsing, RankCache (pacing is the caller's)
   render/                 canvas (tiny-skia + ab_glyph, Ink text style), theme, font, card, glance, details,
                           origin, range_bar, gamewin, rank_card, status_pill, map_card, maple_qr, training_card -> RgbaImage;
@@ -616,6 +617,56 @@ read from the status bar (under the job, right of the LV box: `vision::hud::find
 low levels, voted over several reads), falling back to the shop window's name plate respelled from the chat log (at the
 pixel-font scales the plate goes first: read exactly, it needs no vote). There is
 no typed-name setting. A store announcement waits up to `OWNER_WAIT_S` for the name.
+
+## Shop badges: other players' listings (`core/src/market/listings`, `render/listing_badge`, `win/src/market.rs`)
+
+A badge beside each listing row of a shop window, a pop-up for a good deal, a local deals log, price alerts and the
+shared listings relay. **Not live yet:** no capture of another player's open store exists, so `shop::listing_rows`
+(where the rows, prices, quantities and title sit from the ENTER anchor) reads nothing, and rule 4 forbids guessing
+those offsets. Everything after it is built and tested on hand-written pages. `--debug` saves each new shop window seen
+(state change: `Visiting`, `NotOpen`, `Open`) to `debug\shops\`; measure the rows there, read them with the shop fonts
+(`shop::text`) and the icon (`vision::item_icon`), and add the capture as a fixture (not in git).
+- **Rows** (`parse`): a bundle's price ("1,250,000": groups of three or no price at all; a '?' is no price), the
+  quantity column ("5", "5 x 100", "100 per bundle x 5"), greyed = sold, the item by its icon first, else the name
+  snapped to the catalog (`Catalog::by_id` / `lookup`). Prices each are the bundle's over its size.
+- **Pages** (`follow::ListingFollower`): believed once two looks in a row read alike (the pointer is drawn into the
+  frame), rows within 2 px; anything else hides the badges until two looks agree again (a scroll, a sale, a drag).
+  A page with every row on it and every row read is `complete`: only then does a missing deal count as gone.
+- **Verdicts** (`verdict::judge`): against MesoWatch's price (the primary source), else the relay's median, else
+  (equipment with its stats read) the roll's worth. Great 30%+ under, good 12%+, fair to 15% over, above market to
+  50%, overpriced beyond; a price on few sales (`low_data`, or a shared median from under 5 listings) never says great
+  or overpriced. Sold rows say Sold; equipment without stats says Check stats. Under what an NPC pays
+  (MesoWatch's `npc.sell`: no new source) is an NPC flip, always, with the NPC's profit. Items MesoWatch prices by the
+  set compare by the bundle. The player's own store says priced low / fair / high, and is never logged or uploaded.
+- **Deals** (`deals.json`, at most 500): verdict a deal, profit at least `min_profit` (10k) and at least
+  `min_under_percent` (15) under the price (a flip needs only the profit). One entry per (shop, item, price); a later
+  look at that shop marks it sold (greyed) or gone (missing from a complete page). Each new one pops up at the
+  client's top right for 6 s with `MessageBeep` (setting).
+- **Alerts** (`alerts.json`: item id, name, price each at most): a believed page's row or the relay's cheapest at or
+  under it goes out as `Notification::PriceAlert` (Discord, Telegram, phone; no setting: starring is the asking), once
+  per offer. There is no star button yet: the file is edited by hand.
+- **Equipment** (`equip`): tooltip stat lines -> `Stats` (STR .. SLOTS), the average roll from maplestory.io's MCW item
+  data (`metaInfo.incSTR`, `incPAD`, `tuc` ...), a score of weighted points (attack 2, main stats 1, ACC/AVOID/SPEED/
+  JUMP 0.5, HP/MP/DEF 0.1), worth = price x (1 + share x points), never under a quarter of it. The share is learnt
+  from listings (a least-squares line over 8+ of them with 3+ scores), else 10% a point (the rule of thumb). Upgrade
+  slots used = scrolled = judged at the price. Not wired yet: the hover thread does not read a tooltip's stat lines, the item data
+  is not fetched, and `GET /v1/equip/<id>` (`shared::parse_equip`) is not asked.
+- **Relay** (`shared`, the `listings-relay` thread): `POST /v1/listings` at most a minute apart, 200 a request, each
+  offer once; `GET /v1/prices` every 10 minutes, and only once a shop was seen this run. What goes: item id, price
+  each, quantity, sold, channel/room, seen, stats, the shop as 16 hex of SHA-256 over a fixed MapleLens prefix, the title and owner. Only what `relay/listings` accepts
+  is sent (ids, prices, quantities, channel 1-40, room 1-99 in range; stats on equipment only, its 16 keys, empty is
+  null; queued over 23 h is dropped); a 429 holds uploads for its `Retry-After`; no Origin header. Never a
+  name, the title, or the player's own store. The install id is 16 random bytes in `install_id`. Setting
+  `market.share_listings`, on by default, said in the settings window and on the privacy page. The relay is `relay/listings`
+  (built apart, against the same fixed API); while it is down the client fails quietly (one log line).
+- Settings live under "market" in settings.json (`MarketSettings`): `badges`, `deal_popups`, `deal_sound`,
+  `min_profit`, `min_under_percent` (5-60), `share_listings`; the settings window's SHOPS block has two switches (Badges &
+  deals sets badges and pop-ups together; Share listings) and a slider for `min_under_percent`; `min_profit` and
+  `deal_sound` are in the file only.
+- Badges are drawn at the UI scale (they sit against the game's window, like the rank panel), all of a page in one
+  layered window, each just right of its row and only where it fits inside the client; the deal card at `card_scale`.
+- Not done: the row reader (above), a star button, tooltip stat reading (the saved tooltip captures hold only the top
+  120 px: no stat lines), channel/room, the browser engine.
 
 ## The site's origin holds secrets
 

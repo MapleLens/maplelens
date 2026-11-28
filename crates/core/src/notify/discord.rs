@@ -2,7 +2,10 @@
 
 use serde_json::{Value, json};
 
-use super::{Connector, EXAMPLE_ITEM, Notification, Request, Sale, StoreChange, grouped, iso_utc, item_icon_url};
+use super::{
+    Connector, EXAMPLE_ITEM, Notification, PriceAlert, Request, Sale, StoreChange, alert_words, grouped, iso_utc,
+    item_icon_url,
+};
 
 /// Discord's colour for an embed's side bar: MapleLens orange.
 const COLOUR: u32 = 0xFFAD1F;
@@ -14,6 +17,8 @@ const AUTHOR_CHARS: usize = 256;
 /// Green for a store found open, grey for one that closed.
 const OPEN_COLOUR: u32 = 0x4EE08A;
 const CLOSED_COLOUR: u32 = 0x8A94B8;
+/// Price alerts: the badges' great-deal green.
+const ALERT_COLOUR: u32 = 0x60F096;
 const USERNAME: &str = "MapleLens";
 /// The hosts Discord serves webhooks from. Anything else is refused: the URL is typed in by the player, and a message
 /// about their sales must not be sent to some other server because of a typo or a pasted lookalike.
@@ -62,7 +67,22 @@ impl Discord {
         match notification {
             Notification::Sale(sale) => Self::sale_embed(sale, unix_now),
             Notification::Store(change) => Self::store_embed(change, unix_now),
+            Notification::PriceAlert(alert) => Self::alert_embed(alert, unix_now),
         }
+    }
+
+    /// A starred item listed at or under the player's price, with its picture.
+    fn alert_embed(alert: &PriceAlert, unix_now: f64) -> Value {
+        let (headline, detail) = alert_words(alert);
+        json!({
+            "title": truncate(&headline, TITLE_CHARS),
+            "description": escape(&detail),
+            "color": ALERT_COLOUR,
+            "author": { "name": "Price alert" },
+            "thumbnail": { "url": item_icon_url(alert.item_id) },
+            "footer": { "text": "MapleLens · Price alert" },
+            "timestamp": iso_utc(unix_now),
+        })
     }
 
     /// The store being found open (green) or closing (grey), with whose it is and what is in the till.

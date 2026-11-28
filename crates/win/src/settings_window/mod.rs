@@ -176,6 +176,13 @@ impl State {
         }
     }
 
+    fn set_deal_under(&mut self, percent: u32) {
+        if percent != self.current.market.min_under_percent {
+            self.current.market.min_under_percent = percent;
+            self.changed();
+        }
+    }
+
     fn set_delay(&mut self, seconds: f64) {
         if seconds != self.current.expand_delay_s {
             self.current.expand_delay_s = seconds;
@@ -237,6 +244,12 @@ impl State {
             Control::NotifySales => s.notify_sales = !s.notify_sales,
             Control::NotifyStore => s.notify_store = !s.notify_store,
             Control::TrainingExp => s.training_card = !s.training_card,
+            // One switch for both: a badge says a deal, the pop-up says it once more.
+            Control::MarketBadges => {
+                let on = !s.market.badges;
+                (s.market.badges, s.market.deal_popups) = (on, on);
+            }
+            Control::ShareListings => s.market.share_listings = !s.market.share_listings,
             // A corner also puts back cards the player dragged.
             Control::Corner(corner)
                 if s.training_corner == corner && s.training_at.is_none() && s.drops_at.is_none() =>
@@ -318,7 +331,7 @@ impl State {
                 }
                 return;
             }
-            Control::Delay => return,
+            Control::Delay | Control::DealUnder => return,
             Control::Check if can_check => return self.events.push(SettingsEvent::CheckUpdates),
             Control::Update if can_update => return self.events.push(SettingsEvent::Update),
             Control::Check | Control::Update => return,

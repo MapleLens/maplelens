@@ -181,6 +181,7 @@ fn whose(notification: &Notification) -> Option<String> {
     match notification {
         Notification::Sale(sale) => sale.store.clone(),
         Notification::Store(change) => change.owner.clone(),
+        Notification::PriceAlert(_) => None,
     }
 }
 

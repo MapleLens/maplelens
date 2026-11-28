@@ -3,6 +3,7 @@
 pub mod catalog;
 pub mod format;
 pub mod insights;
+pub mod listings;
 pub mod models;
 pub mod sample;
 pub mod snapshot;
